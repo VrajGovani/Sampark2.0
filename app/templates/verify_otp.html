@@ -13,56 +13,26 @@
 
         <h2 class="text-2xl font-black text-slate-900">Check Your Email</h2>
         <p class="text-sm text-slate-500 mt-1">
-            We sent a 6-digit verification code to
-            {% if email %}
-            <br><span class="font-bold text-indigo-600">{{ email }}</span>
-            {% else %}
-            <span class="font-bold text-slate-800">{{ masked_phone }}</span>
-            {% endif %}
-        </p>
+            Open the verification link sent to <strong>{{ masked_email }}</strong>, then return to this page.</p>
 
-        <!-- Demo Mode Notice (Only shown if no RESEND_API_KEY is set in .env yet) -->
-        {% if demo_otp %}
-        <div class="mt-4 p-3.5 bg-amber-50 border border-amber-200 rounded-2xl text-left text-xs text-amber-900 flex items-start gap-2.5">
-            <i data-lucide="key" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-            <div>
-                <span class="font-bold">Test Mode OTP:</span>
-                <span class="font-mono font-black text-amber-900 text-sm tracking-widest ml-1">{{ demo_otp }}</span>
-                <p class="text-[10px] text-amber-700 mt-0.5">Once you paste your Resend API key into .env, real codes will arrive straight to your email inbox!</p>
-            </div>
-        </div>
+        {% if error %}
+        <p role="alert" class="mt-4 text-sm text-red-700">{{ error }}</p>
+        {% endif %}
+        {% if success %}
+        <p role="status" class="mt-4 text-sm text-emerald-700">{{ success }}</p>
         {% endif %}
 
         <!-- OTP Verification Form -->
         <form action="/verify-otp" method="POST" class="mt-6 space-y-4 text-left">
-            <input type="hidden" name="phone" value="{{ phone }}">
-            <input type="hidden" name="email" value="{{ email if email else '' }}">
+            <input type="hidden" name="challenge" value="{{ challenge }}">
             <input type="hidden" name="next" value="{{ next_url if next_url else '' }}">
-
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 text-center">
-                    Enter 6-Digit Code
-                </label>
-                <input
-                    type="text"
-                    name="otp_code"
-                    inputmode="numeric"
-                    pattern="[0-9]*"
-                    maxlength="6"
-                    required
-                    autocomplete="one-time-code"
-                    placeholder="••••••"
-                    class="w-full text-center text-3xl font-mono font-black tracking-[0.5em] py-3.5 px-4 rounded-2xl border-2 border-slate-300 focus:border-indigo-600 focus:ring-4 focus:ring-indigo-100 outline-none text-slate-900 transition"
-                    autofocus
-                />
-            </div>
 
             <button
                 type="submit"
                 class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mt-4 text-base"
             >
                 <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                <span>Verify & Activate Account</span>
+                <span>Check email verification</span>
             </button>
         </form>
 
@@ -70,11 +40,10 @@
         <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <span>Didn't receive the email?</span>
             <form action="/resend-otp" method="POST">
-                <input type="hidden" name="phone" value="{{ phone }}">
-                <input type="hidden" name="email" value="{{ email if email else '' }}">
+                <input type="hidden" name="challenge" value="{{ challenge }}">
                 <input type="hidden" name="next" value="{{ next_url if next_url else '' }}">
                 <button type="submit" class="font-bold text-indigo-600 hover:text-indigo-700 hover:underline">
-                    Resend Code
+                    Resend email
                 </button>
             </form>
         </div>

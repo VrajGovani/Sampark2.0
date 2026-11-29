@@ -57,6 +57,29 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
 
+
+def initialize_database():
+    if engine.dialect.name != "sqlite":
+        Base.metadata.create_all(bind=engine)
+        return
+
+    with engine.begin() as connection:
+        # Serialize the schema check and updates across SQLite workers.
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        Base.metadata.create_all(bind=connection)
+        user_columns = connection.exec_driver_sql("PRAGMA table_info(users)")
+        if not any(column.name == "email" for column in user_columns):
+            connection.exec_driver_sql("ALTER TABLE users ADD COLUMN email VARCHAR(120)")
+        connection.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)")
+
+        otp_columns = connection.exec_driver_sql("PRAGMA table_info(otp_verifications)")
+        if not any(column.name == "email" for column in otp_columns):
+            connection.exec_driver_sql("ALTER TABLE otp_verifications ADD COLUMN email VARCHAR(120)")
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_otp_verifications_email ON otp_verifications (email)"
+        )
+
+
 def get_db():
     db = SessionLocal()
     try:

@@ -1,4 +1,5 @@
 import os
+from html import escape
 from pathlib import Path
 from dotenv import load_dotenv
 import httpx
@@ -8,15 +9,14 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 def send_real_otp_email(to_email: str, otp_code: str, user_name: str = "") -> dict:
     """
-    Sends a 6-digit verification code to the recipient's email address via Resend API.
-    Resend free tier gives 3,000 emails/month, 100/day with 100% instant inbox delivery.
+    Sends a registration verification code through Resend.
     """
     cleaned_email = (to_email or "").strip().lower()
     if not cleaned_email:
         return {"success": False, "error": "No recipient email provided"}
 
     subject = f"🔐 Your Sampark Verification Code: {otp_code}"
-    display_name = user_name.strip() if user_name else "Vehicle Owner"
+    display_name = escape(user_name.strip() if user_name else "Vehicle Owner")
 
     html_content = f"""<!DOCTYPE html>
 <html>
@@ -42,7 +42,7 @@ def send_real_otp_email(to_email: str, otp_code: str, user_name: str = "") -> di
               <h2 style="margin: 0 0 12px; color: #0f172a; font-size: 18px; font-weight: 700;">Verify Your Email Address</h2>
               <p style="margin: 0 0 20px; color: #475569; font-size: 14px; line-height: 1.6;">
                 Hi <b>{display_name}</b>,<br>
-                Thank you for joining Sampark. Use the 6-digit verification code below to verify your account:
+                Use the verification code below to verify your email address:
               </p>
               
               <!-- OTP Box -->
@@ -75,7 +75,8 @@ def send_real_otp_email(to_email: str, otp_code: str, user_name: str = "") -> di
 """
 
     resend_api_key = os.getenv("RESEND_API_KEY", "").strip()
-    if resend_api_key:
+    from_email = os.getenv("RESEND_FROM_EMAIL", "").strip()
+    if resend_api_key and from_email:
         try:
             url = "https://api.resend.com/emails"
             headers = {
@@ -83,7 +84,7 @@ def send_real_otp_email(to_email: str, otp_code: str, user_name: str = "") -> di
                 "Content-Type": "application/json"
             }
             payload = {
-                "from": "Sampark 2.0 <onboarding@resend.dev>",
+                "from": from_email,
                 "to": [cleaned_email],
                 "subject": subject,
                 "html": html_content
@@ -100,12 +101,7 @@ def send_real_otp_email(to_email: str, otp_code: str, user_name: str = "") -> di
             print(f"⚠️ [Resend Exception] {e}")
             return {"success": False, "provider": "Resend", "error": str(e)}
 
-    # Fallback when key not yet added
-    print("\n" + "=" * 55)
-    print(f"📧 [TEST MODE] Generated Email OTP for {cleaned_email}: {otp_code}")
-    print(f"   (Add RESEND_API_KEY in .env to receive real emails in inbox)")
-    print("=" * 55 + "\n")
-    return {"success": False, "provider": "Console", "demo": True}
+    return {"success": False, "provider": "Resend", "error": "Email sender is not configured"}
 
 
 def send_vehicle_alert_email(

@@ -3,7 +3,7 @@ from fastapi.responses import RedirectResponse, JSONResponse
 import os
 
 from .routes import search, auth, dashboard
-from .database import engine, Base
+from .database import initialize_database
 
 app = FastAPI(
     title="Sampark 2.0 - Vehicle Contact Directory",
@@ -15,7 +15,7 @@ app = FastAPI(
 @app.on_event("startup")
 def on_startup():
     try:
-        Base.metadata.create_all(bind=engine)
+        initialize_database()
     except Exception as e:
         print("Startup DB check:", e)
 
@@ -57,5 +57,5 @@ app.include_router(dashboard.router)
 
 if __name__ == "__main__":
     import uvicorn
-    Base.metadata.create_all(bind=engine)
+    initialize_database()
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
