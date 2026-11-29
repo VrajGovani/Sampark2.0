@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -31,6 +31,19 @@ class Vehicle(Base):
     owner = relationship("User", back_populates="vehicles")
     search_logs = relationship("SearchLog", back_populates="vehicle", cascade="all, delete-orphan")
     alerts = relationship("VehicleAlert", back_populates="vehicle", cascade="all, delete-orphan", order_by="desc(VehicleAlert.created_at)")
+
+
+class OwnerEmailAttempt(Base):
+    __tablename__ = "owner_email_attempts"
+    __table_args__ = (
+        UniqueConstraint("sender_id", "minute"),
+        UniqueConstraint("owner_id", "minute"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    sender_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    minute = Column(DateTime, nullable=False, index=True)
 
 
 class VehicleAlert(Base):

@@ -60,3 +60,11 @@ A Python & FastAPI application inspired by [sampark.me/search](https://sampark.m
    python test_flow.py
    ```
 
+### Email a vehicle owner
+
+Signed-in users can use **Email owner** on another vehicle's search result when the owner has an email address on file. Sampark sends the message through Brevo and keeps the recipient address on the server.
+
+1. Verify a sender email in Brevo under **Settings → Senders, Domains, IPs → Senders**.
+2. Create a Brevo API key and set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in your local `.env` or your Render service's environment.
+3. Restart or redeploy Sampark to apply the settings.
+

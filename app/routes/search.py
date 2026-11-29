@@ -1,16 +1,18 @@
 import re
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Request, Depends, Query, Form, responses, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Vehicle, SearchLog, VehicleAlert
+from ..models import OwnerEmailAttempt, Vehicle, SearchLog, VehicleAlert
 from ..auth import get_current_user, clean_vehicle_number
 from ..templates_engine import templates
 from ..voice import initiate_masked_call
-from ..email_service import send_vehicle_alert_email
+from ..email_service import owner_email_settings, send_owner_message_email
 from ..sms import send_vehicle_alert_whatsapp
 
 router = APIRouter()
@@ -251,6 +253,64 @@ def api_masked_call(
             }
         )
 
+def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message: str) -> str:
+    recipient = vehicle.owner.email if vehicle.owner else None
+    if not recipient:
+        return "no_address"
+
+    api_key, sender = owner_email_settings()
+    if not api_key or not sender:
+        return "unavailable"
+
+    plate = vehicle.vehicle_number
+    minute = datetime.now(timezone.utc).replace(second=0, microsecond=0, tzinfo=None)
+    db.add(OwnerEmailAttempt(sender_id=sender_id, owner_id=vehicle.user_id, minute=minute))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return "rate_limited"
+
+    return "submitted" if send_owner_message_email(recipient, plate, message, api_key, sender) else "failed"
+
+
+@router.post("/search/email-owner")
+def email_owner(
+    request: Request,
+    vehicle_number: str = Form(...),
+    message: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    plate = clean_vehicle_number(vehicle_number)
+    current_user = get_current_user(request, db)
+    if not current_user:
+        query = urllib.parse.urlencode({"next": f"/search?q={plate}", "error": "Sign in to email the owner."})
+        return responses.RedirectResponse(f"/login?{query}", status_code=303)
+
+    vehicle = db.query(Vehicle).filter(
+        Vehicle.vehicle_number == plate, Vehicle.is_active.is_(True)
+    ).first()
+    message = message.strip()
+    feedback = "error"
+    if not vehicle or vehicle.user_id == current_user.id or not vehicle.owner or not vehicle.owner.email:
+        text = "Email contact is unavailable for this vehicle."
+    elif not 1 <= len(message) <= 500:
+        text = "Enter a message of 1 to 500 characters."
+    else:
+        email_status = dispatch_owner_email(db, current_user.id, vehicle, message)
+        if email_status == "submitted":
+            feedback, text = "success", "Your message was submitted for email delivery."
+        elif email_status == "rate_limited":
+            text = "Please wait a minute before sending another email."
+        elif email_status == "unavailable":
+            text = "Owner email is temporarily unavailable."
+        else:
+            text = "We couldn't send your email. Please try again later."
+
+    query = urllib.parse.urlencode({"q": plate, feedback: text})
+    return responses.RedirectResponse(f"/search?{query}", status_code=303)
+
+
 # Masked Urgent Alert Endpoint (100% Free Notification Bridge)
 @router.post("/api/alert/send")
 def api_send_alert(
@@ -287,6 +347,13 @@ def api_send_alert(
             content={"success": False, "error": "This is your own registered vehicle!"}
         )
 
+    reason = reason.strip()
+    message = (message or "").strip()
+    if not 1 <= len(reason) <= 100 or len(message) > 500:
+        return responses.JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Choose an alert reason and keep the message within 500 characters."},
+        )
     sender_contact_info = current_user.phone if share_contact else None
 
     # 1. Save alert into DB
@@ -315,17 +382,12 @@ def api_send_alert(
             content={"success": False, "error": f"Failed to record alert: {str(e)}"}
         )
 
-    # 3. Dispatch Email Alert if owner email exists
-    owner_user = vehicle.owner
-    if owner_user and owner_user.email:
-        send_vehicle_alert_email(
-            to_email=owner_user.email,
-            owner_name=owner_user.name,
-            vehicle_number=clean_v,
-            reason=reason.strip(),
-            custom_message=message.strip() if message else "",
-            sender_phone=sender_contact_info or ""
-        )
+    email_lines = [f"Urgent alert: {reason}"]
+    if message:
+        email_lines.append(message)
+    if sender_contact_info:
+        email_lines.append(f"Contact back: {sender_contact_info}")
+    email_status = dispatch_owner_email(db, current_user.id, vehicle, "\n\n".join(email_lines))
 
     # 4. Dispatch WhatsApp Alert if CallMeBot or similar is configured
     if vehicle.contact_phone:
@@ -341,6 +403,7 @@ def api_send_alert(
         "success": True,
         "message": f"🚨 Urgent alert successfully dispatched for vehicle {clean_v}! The owner has been notified on their Sampark dashboard.",
         "alert_id": alert.id,
+        "email_status": email_status,
         "clean_wa_phone": format_whatsapp_phone(vehicle.contact_phone),
         "vehicle_number": clean_v,
         "reason": reason.strip(),

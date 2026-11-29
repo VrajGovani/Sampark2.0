@@ -7,6 +7,29 @@ import httpx
 # Load .env
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
+
+def owner_email_settings() -> tuple[str, str]:
+    return os.getenv("BREVO_API_KEY", "").strip(), os.getenv("BREVO_FROM_EMAIL", "").strip()
+
+
+def send_owner_message_email(recipient: str, plate: str, message: str, api_key: str, sender: str) -> bool:
+    try:
+        response = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": api_key},
+            json={
+                "sender": {"name": "Sampark", "email": sender},
+                "to": [{"email": recipient}],
+                "subject": f"Sampark message about vehicle {plate}",
+                "textContent": f"A Sampark user sent this message about vehicle {plate}:\n\n{message}",
+            },
+            timeout=10,
+        )
+    except httpx.HTTPError:
+        return False
+    return response.is_success
+
+
 def send_real_otp_email(to_email: str, otp_code: str, user_name: str = "") -> dict:
     """
     Sends a registration verification code through Resend.
@@ -222,15 +245,11 @@ def send_vehicle_alert_email(
             with httpx.Client(timeout=10) as client:
                 resp = client.post(url, headers=headers, json=payload)
                 if resp.status_code in (200, 201):
-                    print(f"✅ [Resend Alert] Email alert sent to {cleaned_email} for vehicle {vehicle_number}!")
                     return {"success": True, "provider": "Resend", "details": resp.json()}
                 else:
-                    print(f"⚠️ [Resend Alert Error] HTTP {resp.status_code}: {resp.text}")
-                    return {"success": False, "provider": "Resend", "error": resp.text}
-        except Exception as e:
-            print(f"⚠️ [Resend Alert Exception] {e}")
-            return {"success": False, "provider": "Resend", "error": str(e)}
+                    return {"success": False, "provider": "Resend", "error": f"HTTP {resp.status_code}"}
+        except (httpx.HTTPError, ValueError):
+            return {"success": False, "provider": "Resend", "error": "Email provider request failed"}
 
-    print(f"📢 [TEST MODE] Alert email simulated for {cleaned_email} regarding {vehicle_number}: {reason}")
     return {"success": False, "provider": "Console", "demo": True}
 

@@ -133,6 +133,26 @@
                         </button>
                     </div>
 
+                    {% if current_user.id != vehicle.user_id and vehicle.owner and vehicle.owner.email %}
+                    <details class="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50/40">
+                        <summary class="cursor-pointer list-none flex items-center gap-2 px-4 py-3 text-sm font-bold text-indigo-800">
+                            <i data-lucide="mail" class="w-5 h-5"></i>
+                            Email owner
+                        </summary>
+                        <form action="/search/email-owner" method="post" class="space-y-3 border-t border-indigo-100 p-4">
+                            <input type="hidden" name="vehicle_number" value="{{ vehicle.vehicle_number }}">
+                            <label for="owner-email-message" class="block text-sm font-semibold text-slate-800">Your message</label>
+                            <textarea id="owner-email-message" name="message" required maxlength="500" rows="3"
+                                aria-describedby="owner-email-help"
+                                class="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"></textarea>
+                            <p id="owner-email-help" class="text-xs text-slate-600">Up to 500 characters. Sampark keeps the owner's email address private.</p>
+                            <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+                                Send email
+                            </button>
+                        </form>
+                    </details>
+                    {% endif %}
+
                     <!-- Quick 1-Tap Emergency Preset Buttons (Masked) -->
                     <div class="mt-6 pt-5 border-t border-slate-100">
                         <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2.5">
@@ -359,16 +379,18 @@
 
             <!-- Optional Custom Note -->
             <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Optional Note / Location Details
+                <label for="modalMessageInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Message to the owner (optional)
                 </label>
                 <textarea
                     id="modalMessageInput"
                     name="message"
                     rows="2"
+                    maxlength="500"
                     placeholder="e.g. I am in the black Honda in slot 14, need to leave urgently."
                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-red-500 focus:ring-2 focus:ring-red-100 outline-none text-slate-900 text-xs transition"
                 ></textarea>
+                <p class="mt-1 text-xs text-slate-500">Your message appears in the dashboard alert and is included in the email when available.</p>
             </div>
 
             <!-- Share Phone Checkbox -->
@@ -378,7 +400,6 @@
                     id="modalSharePhone"
                     name="share_contact"
                     value="true"
-                    checked
                     class="mt-0.5 rounded border-slate-300 text-red-600 focus:ring-red-500"
                 />
                 <label for="modalSharePhone" class="text-xs text-slate-700 font-medium">
@@ -467,6 +488,9 @@ async function submitUrgentAlert(event) {
             method: "POST",
             body: formData
         });
+        if (!resp.headers.get("content-type")?.includes("application/json")) {
+            throw new Error("Sampark couldn't confirm the alert. Check before sending it again.");
+        }
         const data = await resp.json();
 
         closeAlertModal();
@@ -483,7 +507,8 @@ async function submitUrgentAlert(event) {
                     </div>
                     <div>
                         <span class="font-extrabold text-sm block text-indigo-950">🚨 Alert Dispatched (100% Privacy Protected)</span>
-                        <span class="text-xs text-slate-600">The owner's device has received your alert. Numbers remain 100% hidden.</span>
+                        <span class="text-xs text-slate-600">Your alert is available on the owner's Sampark dashboard.</span>
+                        <p data-email-status role="status" class="mt-1 text-xs font-semibold"></p>
                     </div>
                 </div>
 
@@ -495,6 +520,15 @@ async function submitUrgentAlert(event) {
                     <span class="text-[10px] text-slate-400 font-mono" id="waitingTimer">00:00</span>
                 </div>
             `;
+            const emailMessages = {
+                submitted: "Email submitted for delivery to the owner.",
+                no_address: "Email not sent. The owner has no email address on file.",
+                unavailable: "Email not sent. Email delivery is temporarily unavailable.",
+                rate_limited: "Email not sent. The email limit was reached for this minute.",
+                failed: "Email not sent. The email provider did not accept the message."
+            };
+            statusBox.querySelector("[data-email-status]").textContent =
+                emailMessages[data.email_status] || "Email status unavailable.";
             form.reset();
             if (window.lucide) lucide.createIcons();
 
@@ -508,15 +542,16 @@ async function submitUrgentAlert(event) {
                 </div>
                 <div>
                     <span class="font-extrabold text-sm block">Alert Failed</span>
-                    <span class="text-xs text-red-800">${data.error || "Could not dispatch alert."}</span>
+                    <span class="text-xs text-red-800"></span>
                 </div>
             `;
+            statusBox.querySelector(".text-red-800").textContent = data.error || "Could not dispatch alert.";
         }
     } catch (err) {
         closeAlertModal();
         statusBox.classList.remove('hidden');
         statusBox.className = "mt-4 p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs";
-        statusBox.innerHTML = `<b>Error:</b> ${err.message}`;
+        statusBox.textContent = "Sampark couldn't confirm the alert. Check before sending it again.";
     } finally {
         btn.disabled = false;
         btnText.textContent = "🚀 Send Alert Now";

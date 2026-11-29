@@ -122,10 +122,8 @@ def send_vehicle_alert_whatsapp(
             with httpx.Client(timeout=12) as client:
                 resp = client.get(url)
                 if resp.status_code == 200:
-                    print(f"✅ [CallMeBot Alert] WhatsApp alert delivered to {full_intl_phone}!")
                     return {"success": True, "provider": "CallMeBot", "details": resp.text}
-        except Exception as e:
-            print(f"⚠️ [CallMeBot Alert Exception] {e}")
+        except httpx.HTTPError:
+            return {"success": False, "provider": "CallMeBot"}
 
-    print(f"📢 [SIMULATED WHATSAPP ALERT] Sent to {full_intl_phone}:\n{full_text}")
     return {"success": False, "provider": "Console", "simulated": True}
