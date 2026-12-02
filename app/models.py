@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -31,6 +31,41 @@ class Vehicle(Base):
     owner = relationship("User", back_populates="vehicles")
     search_logs = relationship("SearchLog", back_populates="vehicle", cascade="all, delete-orphan")
     alerts = relationship("VehicleAlert", back_populates="vehicle", cascade="all, delete-orphan", order_by="desc(VehicleAlert.created_at)")
+    chats = relationship("VehicleChat", back_populates="vehicle", cascade="all, delete-orphan")
+
+
+class VehicleChat(Base):
+    __tablename__ = "vehicle_chats"
+    __table_args__ = (UniqueConstraint("vehicle_id", "visitor_id"),)
+
+    id = Column(Integer, primary_key=True)
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False)
+    visitor_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    vehicle = relationship("Vehicle", back_populates="chats")
+    visitor = relationship("User")
+    messages = relationship("ChatMessage", cascade="all, delete-orphan")
+    unread = relationship("UnreadChat", cascade="all, delete-orphan")
+
+
+class UnreadChat(Base):
+    __tablename__ = "unread_chats"
+
+    recipient_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    chat_id = Column(Integer, ForeignKey("vehicle_chats.id", ondelete="CASCADE"), primary_key=True, index=True)
+    latest_message_id = Column(Integer, nullable=False)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("ix_chat_messages_chat_id_id", "chat_id", "id"),)
+
+    id = Column(Integer, primary_key=True)
+    chat_id = Column(Integer, ForeignKey("vehicle_chats.id", ondelete="CASCADE"), nullable=False)
+    sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    body = Column(String(1000), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class OwnerEmailAttempt(Base):

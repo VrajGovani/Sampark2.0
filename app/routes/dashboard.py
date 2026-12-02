@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, Depends, Form, responses, status, Respon
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Vehicle, SearchLog, VehicleAlert
+from ..models import UnreadChat, Vehicle, SearchLog, VehicleAlert
 from ..auth import require_login, clean_vehicle_number, get_current_user
 from ..templates_engine import templates
 
@@ -93,30 +93,35 @@ def get_live_alerts(
     """
     current_user = get_current_user(request, db)
     if not current_user:
-        return {"logged_in": False, "alerts": []}
+        return responses.JSONResponse(
+            {"logged_in": False, "alerts": [], "unread_chat_ids": []},
+            headers={"Cache-Control": "no-store"},
+        )
 
-    vehicles = db.query(Vehicle).filter(Vehicle.user_id == current_user.id).all()
-    v_ids = [v.id for v in vehicles]
-    if not v_ids:
-        return {"logged_in": True, "alerts": []}
-
-    unresolved_alerts = db.query(VehicleAlert).filter(
-        VehicleAlert.vehicle_id.in_(v_ids),
-        VehicleAlert.is_resolved == False
-    ).order_by(VehicleAlert.created_at.desc()).limit(5).all()
+    unresolved_alerts = (
+        db.query(VehicleAlert, Vehicle.vehicle_number)
+        .join(VehicleAlert.vehicle)
+        .filter(Vehicle.user_id == current_user.id, VehicleAlert.is_resolved.is_(False))
+        .order_by(VehicleAlert.created_at.desc())
+        .limit(5).all()
+    )
 
     alert_list = []
-    for a in unresolved_alerts:
+    for a, vehicle_number in unresolved_alerts:
         alert_list.append({
             "id": a.id,
-            "vehicle_number": a.vehicle.vehicle_number if a.vehicle else "",
+            "vehicle_number": vehicle_number,
             "reason": a.reason,
             "message": a.message or "",
             "sender_phone": a.sender_phone or "",
             "created_at": a.created_at.strftime("%I:%M %p")
         })
 
-    return {"logged_in": True, "alerts": alert_list}
+    unread_chat_ids = [row.chat_id for row in db.query(UnreadChat.chat_id).filter_by(recipient_id=current_user.id)]
+    return responses.JSONResponse(
+        {"logged_in": True, "alerts": alert_list, "unread_chat_ids": unread_chat_ids},
+        headers={"Cache-Control": "no-store"},
+    )
 
 @router.post("/api/alert/resolve")
 def api_resolve_alert(

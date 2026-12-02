@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import RedirectResponse, JSONResponse
 import os
 
-from .routes import search, auth, dashboard
+from .routes import search, auth, chat, dashboard
 from .database import initialize_database
 
 app = FastAPI(
@@ -40,6 +40,8 @@ async def global_exception_handler(request: Request, exc: Exception):
     import sys
     tb = traceback.format_exc()
     print("GLOBAL UNHANDLED EXCEPTION:\n", tb, file=sys.stderr)
+    if os.getenv("VERCEL") == "1":
+        return JSONResponse(status_code=500, content={"detail": "Internal server error."})
     from fastapi.responses import HTMLResponse
     return HTMLResponse(
         status_code=500,
@@ -54,6 +56,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(search.router)
 app.include_router(auth.router)
 app.include_router(dashboard.router)
+app.include_router(chat.router)
 
 if __name__ == "__main__":
     import uvicorn

@@ -68,3 +68,19 @@ Signed-in users can use **Email owner** on another vehicle's search result when 
 2. Create a Brevo API key and set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in your local `.env` or your Render service's environment.
 3. Restart or redeploy Sampark to apply the settings.
 
+### Deploy on Vercel
+
+Import the repository as a FastAPI project. Vercel serves the application from `app/main.py`.
+
+Set these environment variables in the Vercel project before deploying:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | The PostgreSQL connection URL used by the existing deployment if you want to retain its accounts and vehicles |
+| `SECRET_KEY` | A strong secret for signing Sampark sessions |
+| `FIREBASE_API_KEY` | The Web API key for the Firebase project used for registration |
+| `BREVO_API_KEY` | The credential used to send owner emails |
+| `BREVO_FROM_EMAIL` | The active sender address configured in Brevo |
+
+After deploying, check `/health` and test sign-in, vehicle search, and owner email before switching traffic. If Brevo restricts API access by IP, configure it for Vercel's outbound network before relying on owner email. Vercel Hobby does not provide static outbound IPs.
+

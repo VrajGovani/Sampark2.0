@@ -133,6 +133,13 @@
                         </button>
                     </div>
 
+                    {% if current_user.id != vehicle.user_id %}
+                    <a href="/messages/{{ vehicle.id }}/{{ current_user.id }}" class="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3.5 text-sm font-bold text-white transition hover:bg-indigo-700">
+                        <i data-lucide="message-circle" class="h-5 w-5"></i>
+                        Chat with owner
+                    </a>
+                    {% endif %}
+
                     {% if current_user.id != vehicle.user_id and vehicle.owner and vehicle.owner.email %}
                     <details class="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50/40">
                         <summary class="cursor-pointer list-none flex items-center gap-2 px-4 py-3 text-sm font-bold text-indigo-800">
@@ -524,6 +531,8 @@ async function submitUrgentAlert(event) {
                 submitted: "Email submitted for delivery to the owner.",
                 no_address: "Email not sent. The owner has no email address on file.",
                 unavailable: "Email not sent. Email delivery is temporarily unavailable.",
+                ip_blocked: "Email not sent. The email provider blocked this deployment's network.",
+                provider_authorization: "Email not sent. The email provider rejected Sampark's credentials or sender.",
                 rate_limited: "Email not sent. The email limit was reached for this minute.",
                 failed: "Email not sent. The email provider did not accept the message."
             };

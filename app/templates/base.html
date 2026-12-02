@@ -38,7 +38,7 @@
                 <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md group-hover:bg-indigo-700 transition">
                     <i data-lucide="car" class="w-5 h-5"></i>
                 </div>
-                <div class="flex flex-col">
+                <div class="hidden sm:flex flex-col">
                     <span class="text-xl font-black tracking-tight text-slate-900 group-hover:text-indigo-600 transition">
                         Sampark<span class="text-indigo-600">.</span>
                     </span>
@@ -47,15 +47,20 @@
             </a>
 
             <!-- Right Navigation -->
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1 sm:gap-3">
                 <a href="/" class="text-sm font-medium text-slate-600 hover:text-indigo-600 px-3 py-2 rounded-lg hover:bg-slate-50 transition">
                     Search
                 </a>
 
                 {% if current_user %}
-                    <!-- Single Consolidated Button when logged in -->
-                    <a href="/dashboard" class="text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-4 py-2 rounded-xl transition flex items-center gap-2">
-                        <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    {% set unread_count = unread_ids | default([]) | length %}
+                    <a href="/messages" class="relative text-sm font-semibold text-slate-600 hover:text-indigo-600 px-2 py-2 rounded-lg hover:bg-slate-50 transition">
+                        Messages
+                        <span id="message-badge" aria-hidden="true" class="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-white {% if not unread_count %}hidden{% endif %}">{{ "99+" if unread_count > 99 else unread_count }}</span>
+                        <span id="message-badge-label" class="sr-only" aria-live="polite">{% if unread_count %}{{ unread_count }} unread conversation{% if unread_count != 1 %}s{% endif %}{% endif %}</span>
+                    </a>
+                    <a href="/dashboard" class="text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 sm:px-4 py-2 rounded-xl transition flex items-center gap-2">
+                        <i data-lucide="layout-dashboard" class="hidden sm:block w-4 h-4"></i>
                         <span>Dashboard</span>
                     </a>
                     <a href="/logout" class="text-sm font-medium text-red-600 hover:text-red-700 px-3 py-2 rounded-lg hover:bg-red-50 transition">
@@ -217,6 +222,26 @@
     <script>
     let activeLiveAlertId = null;
     let acknowledgedAlerts = new Set();
+    let checkingLiveAlerts = false;
+    let pendingLiveCheck = false;
+    const unreadBadge = document.getElementById("message-badge");
+    const unreadBadgeLabel = document.getElementById("message-badge-label");
+    const messageInbox = document.querySelector("[data-message-inbox]");
+    const inboxUnreadMarkers = document.querySelectorAll("[data-unread-chat]");
+    const inboxChatIds = new Set(Array.from(inboxUnreadMarkers, marker => Number(marker.dataset.unreadChat)));
+
+    function showUnreadChats(ids) {
+        const count = ids.length;
+        const label = count ? count + (count === 1 ? " unread conversation" : " unread conversations") : "";
+        unreadBadge.textContent = count > 99 ? "99+" : count;
+        unreadBadge.classList.toggle("hidden", count === 0);
+        if (unreadBadgeLabel.textContent !== label) unreadBadgeLabel.textContent = label;
+        const unread = new Set(ids);
+        inboxUnreadMarkers.forEach(marker => {
+            marker.classList.toggle("hidden", !unread.has(Number(marker.dataset.unreadChat)));
+        });
+        if (messageInbox && !document.hidden && ids.some(id => !inboxChatIds.has(id))) window.location.reload();
+    }
 
     // Ask for browser notification permission
     if ("Notification" in window && Notification.permission === "default") {
@@ -260,19 +285,28 @@
     }
 
     async function checkLiveAlerts() {
+        if (checkingLiveAlerts) return;
+        checkingLiveAlerts = true;
         try {
             const resp = await fetch('/api/alerts/live');
             const data = await resp.json();
+            if (data.unread_chat_ids && !pendingLiveCheck) showUnreadChats(data.unread_chat_ids);
 
             if (data.logged_in && data.alerts && data.alerts.length > 0) {
                 const latest = data.alerts[0];
 
-                if (!acknowledgedAlerts.has(latest.id)) {
+                if (latest.id !== activeLiveAlertId && !acknowledgedAlerts.has(latest.id)) {
                     showLiveAlertPopup(latest);
                 }
             }
         } catch (e) {
             // Quiet network error
+        } finally {
+            checkingLiveAlerts = false;
+            if (pendingLiveCheck) {
+                pendingLiveCheck = false;
+                checkLiveAlerts();
+            }
         }
     }
 
@@ -328,15 +362,17 @@
         if (activeLiveAlertId) {
             acknowledgedAlerts.add(activeLiveAlertId);
         }
+        activeLiveAlertId = null;
         document.getElementById('globalLiveAlertModal').classList.add('hidden');
     }
 
     async function respondToLiveAlert(responseText, markResolved) {
-        if (!activeLiveAlertId) return;
+        const alertId = activeLiveAlertId;
+        if (!alertId) return;
 
         try {
             const formData = new FormData();
-            formData.append("alert_id", activeLiveAlertId);
+            formData.append("alert_id", alertId);
             formData.append("response_text", responseText);
             formData.append("mark_resolved", markResolved ? "true" : "false");
 
@@ -344,12 +380,15 @@
                 method: "POST",
                 body: formData
             });
-            acknowledgedAlerts.add(activeLiveAlertId);
+            acknowledgedAlerts.add(alertId);
         } catch (e) {
             console.error(e);
         }
 
-        document.getElementById('globalLiveAlertModal').classList.add('hidden');
+        if (activeLiveAlertId === alertId) {
+            activeLiveAlertId = null;
+            document.getElementById('globalLiveAlertModal').classList.add('hidden');
+        }
     }
 
     async function resolveCurrentLiveAlert() {
@@ -360,6 +399,13 @@
     setInterval(checkLiveAlerts, 3500);
     // Initial check after 1 second
     setTimeout(checkLiveAlerts, 1000);
+    document.addEventListener("chat-read", () => {
+        if (checkingLiveAlerts) pendingLiveCheck = true;
+        else checkLiveAlerts();
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) checkLiveAlerts();
+    });
     </script>
     {% endif %}
 

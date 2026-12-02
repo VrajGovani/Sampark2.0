@@ -21,11 +21,15 @@ else:
 
 # Check if environment provides Supabase / PostgreSQL DATABASE_URL
 DATABASE_URL = os.getenv("DATABASE_URL")
-
 if DATABASE_URL:
-    # Strip any accidental wrapping quotes copied from .env
     DATABASE_URL = DATABASE_URL.strip().strip("'").strip('"')
 
+if os.getenv("VERCEL") == "1" and not (DATABASE_URL or "").startswith(
+    ("postgres://", "postgresql://", "postgresql+")
+):
+    raise RuntimeError("Set DATABASE_URL to a PostgreSQL connection URL on Vercel.")
+
+if DATABASE_URL:
     # Supabase provides 'postgres://...', but SQLAlchemy requires 'postgresql://'
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
@@ -40,11 +44,11 @@ if DATABASE_URL:
         sep = "&" if "?" in DATABASE_URL else "?"
         DATABASE_URL = f"{DATABASE_URL}{sep}sslmode=require"
 
-    # Use NullPool for serverless / Supabase transaction pooler (port 6543)
-    engine = create_engine(
-        DATABASE_URL,
-        poolclass=NullPool,
-    )
+    # Keep warm connections on long-running servers and avoid idle pools on Vercel.
+    if os.getenv("VERCEL") == "1" or DATABASE_URL.startswith("sqlite"):
+        engine = create_engine(DATABASE_URL, poolclass=NullPool)
+    else:
+        engine = create_engine(DATABASE_URL, pool_size=3, max_overflow=2, pool_pre_ping=True)
 else:
     # Local SQLite persistent file fallback
     DATABASE_URL = f"sqlite:///{DEFAULT_DB_FILE}"

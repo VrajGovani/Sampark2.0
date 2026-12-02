@@ -271,7 +271,7 @@ def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message:
         db.rollback()
         return "rate_limited"
 
-    return "submitted" if send_owner_message_email(recipient, plate, message, api_key, sender) else "failed"
+    return send_owner_message_email(recipient, plate, message, api_key, sender)
 
 
 @router.post("/search/email-owner")
@@ -302,7 +302,7 @@ def email_owner(
             feedback, text = "success", "Your message was submitted for email delivery."
         elif email_status == "rate_limited":
             text = "Please wait a minute before sending another email."
-        elif email_status == "unavailable":
+        elif email_status in {"unavailable", "ip_blocked", "provider_authorization"}:
             text = "Owner email is temporarily unavailable."
         else:
             text = "We couldn't send your email. Please try again later."

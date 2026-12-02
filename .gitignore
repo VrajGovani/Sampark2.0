@@ -19,3 +19,6 @@ test_sampark.db
 .DS_Store
 Thumbs.db
 
+
+.vercel
+.env*

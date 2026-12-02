@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block title %}Messages - Sampark{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-3xl px-4 pt-8 sm:pt-12">
+    {% if vehicle %}
+    {% set thread_path = "/messages/" ~ vehicle.id ~ "/" ~ visitor_id %}
+    <a href="/messages" class="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:underline">
+        <i data-lucide="arrow-left" class="h-4 w-4"></i> All messages
+    </a>
+    <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <header class="flex items-center gap-3 border-b border-slate-200 p-4 sm:px-6">
+            <span class="rounded-2xl bg-indigo-50 p-3 text-indigo-700">
+                <i data-lucide="message-circle" class="h-5 w-5"></i>
+            </span>
+            <div class="min-w-0">
+                <h1 class="break-words text-lg font-bold text-slate-900">{{ participant }}</h1>
+                <p class="font-mono text-sm font-semibold text-slate-500">{{ vehicle.vehicle_number }}</p>
+            </div>
+        </header>
+
+        <div id="chat-history" role="log" aria-label="Conversation" class="h-[48vh] min-h-56 space-y-3 overflow-y-auto bg-slate-50 p-4 sm:p-6">
+            {% if older_cursor %}
+            <a href="{{ thread_path }}?before={{ older_cursor }}" class="block text-center text-sm font-semibold text-indigo-700 hover:underline">View older messages</a>
+            {% endif %}
+            {% for message in messages %}
+            <div class="flex {{ 'justify-end' if message.mine else 'justify-start' }}">
+                <div class="max-w-[85%] rounded-2xl px-4 py-2 text-sm {{ 'bg-indigo-600 text-white' if message.mine else 'border border-slate-200 bg-white text-slate-900' }}">
+                    <span class="sr-only">{{ "You" if message.mine else "Other participant" }}</span>
+                    <p class="whitespace-pre-wrap break-words">{{ message.body }}</p>
+                    <time datetime="{{ message.sent_at }}" class="mt-1 block text-xs {{ 'text-indigo-100' if message.mine else 'text-slate-500' }}"></time>
+                </div>
+            </div>
+            {% else %}
+            <p id="chat-empty" class="py-8 text-center text-sm text-slate-500">Send a message about {{ vehicle.vehicle_number }} to start the conversation.</p>
+            {% endfor %}
+        </div>
+
+        {% if archive %}
+        <div class="border-t border-slate-200 p-4 text-center">
+            <a href="{{ thread_path }}" class="text-sm font-semibold text-indigo-700 hover:underline">Back to latest messages</a>
+        </div>
+        {% else %}
+        <form id="chat-form" action="{{ thread_path }}" method="post" data-cursor="{{ messages[-1].id if messages else 0 }}" class="border-t border-slate-200 p-4 sm:px-6">
+            <p id="chat-paused" {% if vehicle.is_active %}hidden{% endif %} class="mb-3 text-sm text-slate-600">Vehicle lookup is paused. You can still read this conversation.</p>
+            <label for="chat-message" class="sr-only">Your message</label>
+            <div class="flex items-end gap-2">
+                <textarea id="chat-message" name="message" placeholder="Write a message" rows="2" required maxlength="1000" disabled class="min-w-0 flex-1 resize-y rounded-xl border border-slate-300 p-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100"></textarea>
+                <button type="submit" disabled class="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">Send</button>
+            </div>
+            <p id="chat-send-status" role="status" class="mt-2 text-sm text-red-700" hidden></p>
+            <p id="chat-refresh-status" role="status" class="mt-2 text-sm text-slate-600" hidden></p>
+            <noscript><p class="mt-2 text-sm text-slate-600">Enable JavaScript to send and receive new messages.</p></noscript>
+        </form>
+        {% endif %}
+    </div>
+    {% else %}
+    <h1 class="mb-5 text-3xl font-black tracking-tight text-slate-900">Messages</h1>
+    <div data-message-inbox class="divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        {% for chat in chats %}
+        <a href="/messages/{{ chat.vehicle_id }}/{{ chat.visitor_id }}" class="flex items-center gap-4 p-4 transition hover:bg-indigo-50 sm:px-6">
+            <span class="shrink-0 rounded-2xl bg-indigo-50 p-3 text-indigo-700">
+                <i data-lucide="message-circle" class="h-5 w-5"></i>
+            </span>
+            <span class="min-w-0 flex-1">
+                <span class="block truncate font-semibold text-slate-900">{{ chat.visitor.name if chat.vehicle.user_id == current_user.id else "Vehicle owner" }}</span>
+                <span class="block text-sm text-slate-500"><span class="font-mono">{{ chat.vehicle.vehicle_number }}</span>{% if not chat.vehicle.is_active %} · Paused{% endif %}</span>
+            </span>
+            <span data-unread-chat="{{ chat.id }}" class="shrink-0 rounded-full bg-indigo-100 px-2 py-1 text-xs font-semibold text-indigo-800 {% if chat.id not in unread_ids %}hidden{% endif %}">Unread</span>
+            <i data-lucide="chevron-right" class="h-5 w-5 shrink-0 text-slate-400"></i>
+        </a>
+        {% else %}
+        <div class="p-10 text-center">
+            <i data-lucide="messages-square" class="mx-auto mb-3 h-8 w-8 text-indigo-600"></i>
+            <h2 class="font-bold text-slate-900">No conversations yet</h2>
+            <p class="mb-4 mt-1 text-sm text-slate-500">Search for a vehicle to message its owner. Messages about your own vehicles will also appear here.</p>
+            <a href="/search" class="text-sm font-semibold text-indigo-700 hover:underline">Search for a vehicle</a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+
+{% if vehicle %}
+<script>
+    (() => {
+        const history = document.getElementById("chat-history");
+        const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"});
+        function showTime(node, timestamp) {
+            node.dateTime = timestamp;
+            node.textContent = dateFormat.format(new Date(timestamp));
+        }
+        history.querySelectorAll("time").forEach(node => showTime(node, node.dateTime));
+
+        const form = document.getElementById("chat-form");
+        if (!form) return;
+        history.scrollTop = history.scrollHeight;
+        const input = document.getElementById("chat-message");
+        const submit = form.querySelector("button");
+        const paused = document.getElementById("chat-paused");
+        const sendStatus = document.getElementById("chat-send-status");
+        const refreshStatus = document.getElementById("chat-refresh-status");
+        let cursor = Number(form.dataset.cursor);
+        let active = paused.hidden;
+        let sending = false;
+        let polling = false;
+        let closed = false;
+        let pendingReceipt = cursor;
+        let acknowledgedCursor = 0;
+        let sendingReceipt = false;
+
+        function nearLatestMessage() {
+            return history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+        }
+
+        async function acknowledgeMessages() {
+            if (closed || document.hidden || sendingReceipt || pendingReceipt <= acknowledgedCursor || !nearLatestMessage()) return;
+            sendingReceipt = true;
+            const messageId = pendingReceipt;
+            try {
+                const response = await fetch(form.action + "/read", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({message_id: messageId})
+                });
+                if (response.ok) {
+                    acknowledgedCursor = messageId;
+                    document.dispatchEvent(new Event("chat-read"));
+                }
+            } catch {
+                // Retry the receipt during the next refresh.
+            } finally {
+                sendingReceipt = false;
+            }
+        }
+
+        function showStatus(node, message) {
+            node.textContent = message;
+            node.hidden = !message;
+        }
+
+        function updateComposer() {
+            input.disabled = !active || closed;
+            submit.disabled = input.disabled || sending;
+            paused.hidden = active;
+        }
+
+        function appendMessage(message) {
+            document.getElementById("chat-empty")?.remove();
+            const row = document.createElement("div");
+            row.className = message.mine ? "flex justify-end" : "flex justify-start";
+            const bubble = document.createElement("div");
+            bubble.className = "max-w-[85%] rounded-2xl px-4 py-2 text-sm " +
+                (message.mine ? "bg-indigo-600 text-white" : "border border-slate-200 bg-white text-slate-900");
+            const sender = document.createElement("span");
+            sender.className = "sr-only";
+            sender.textContent = message.mine ? "You" : "Other participant";
+            const body = document.createElement("p");
+            body.className = "whitespace-pre-wrap break-words";
+            body.textContent = message.body;
+            const time = document.createElement("time");
+            time.className = "mt-1 block text-xs " + (message.mine ? "text-indigo-100" : "text-slate-500");
+            showTime(time, message.sent_at);
+            bubble.append(sender, body, time);
+            row.append(bubble);
+            history.append(row);
+            cursor = message.id;
+        }
+
+        async function refresh() {
+            if (closed || polling || document.hidden) return;
+            polling = true;
+            try {
+                const response = await fetch(form.action + "/updates?after=" + cursor);
+                if (response.status === 401 || response.status === 404) {
+                    closed = true;
+                    updateComposer();
+                    showStatus(refreshStatus, response.status === 401 ?
+                        "Your session ended. Sign in again to continue." : "This conversation is no longer available.");
+                    return;
+                }
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                const nearBottom = nearLatestMessage();
+                data.messages.forEach(appendMessage);
+                if (nearBottom || data.messages.some(message => message.mine)) history.scrollTop = history.scrollHeight;
+                if (data.messages.some(message => !message.mine)) pendingReceipt = cursor;
+                acknowledgeMessages();
+                active = data.active;
+                updateComposer();
+                showStatus(refreshStatus, "");
+            } catch {
+                showStatus(refreshStatus, "Couldn’t refresh messages. Retrying…");
+            } finally {
+                polling = false;
+            }
+        }
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (sending || !active || closed) return;
+            const draft = input.value;
+            const message = draft.trim();
+            if (!message) {
+                showStatus(sendStatus, "Enter a message before sending.");
+                return;
+            }
+            sending = true;
+            updateComposer();
+            showStatus(sendStatus, "");
+            try {
+                const response = await fetch(form.action, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({message})
+                });
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    throw new Error(typeof error.detail === "string" ? error.detail : "Couldn’t send your message. Try again.");
+                }
+                if (input.value === draft) input.value = "";
+            } catch (error) {
+                showStatus(sendStatus, error.message);
+            } finally {
+                sending = false;
+                updateComposer();
+                refresh();
+            }
+        });
+
+        updateComposer();
+        acknowledgeMessages();
+        history.addEventListener("scroll", acknowledgeMessages, {passive: true});
+        setInterval(refresh, 3000);
+        document.addEventListener("visibilitychange", refresh);
+    })();
+</script>
+{% endif %}
+{% endblock %}

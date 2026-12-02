@@ -11,4 +11,8 @@ services:
         sync: false
       - key: SECRET_KEY
         generateValue: true
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false
 
