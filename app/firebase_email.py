@@ -47,6 +47,10 @@ def send_verification_link(token: str):
     firebase_auth_request("sendOobCode", requestType="VERIFY_EMAIL", idToken=token)
 
 
+def apply_email_verification(code: str) -> None:
+    firebase_auth_request("update", oobCode=code)
+
+
 def is_email_verified(token: str, email: str) -> bool:
     accounts = firebase_auth_request("lookup", idToken=token).get("users", [])
     return any(

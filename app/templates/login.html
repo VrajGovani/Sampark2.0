@@ -4,13 +4,13 @@
 
 {% block content %}
 <div class="py-12 md:py-20 flex items-center justify-center px-4">
-    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8">
+    <div class="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-lg shadow-indigo-950/5 p-6 sm:p-9">
         <div class="text-center mb-6">
             <div class="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mx-auto mb-3 shadow-sm">
                 <i data-lucide="lock" class="w-6 h-6"></i>
             </div>
-            <h2 class="text-2xl font-black text-slate-900">Sign In</h2>
-            <p class="text-sm text-slate-500 mt-1">Sign in to search vehicle owners & manage your vehicles</p>
+            <h1 class="text-3xl font-bold tracking-tight text-slate-900">Sign in</h1>
+            <p class="text-sm text-slate-600 mt-2">Search for vehicle owners or manage your vehicles.</p>
         </div>
 
         <form action="/login" method="POST" class="space-y-4">

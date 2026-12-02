@@ -26,15 +26,28 @@
     </script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body.app-shell { background: radial-gradient(ellipse at 50% 0, #eef2ff 0, #f8fafc 38rem); }
+        .app-nav { display: flex; align-items: center; gap: .625rem; }
+        .app-nav-link { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .75rem; border-radius: .75rem; color: #475569; font-size: .875rem; font-weight: 650; white-space: nowrap; }
+        .app-nav-link:hover { background: #f1f5f9; color: #3730a3; }
+        .app-nav-link[aria-current="page"] { background: #e0e7ff; color: #3730a3; }
+        :where(a, button, input, textarea, select):focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; }
+        @media (max-width: 479px) {
+            .app-nav { gap: .125rem; }
+            .app-nav-link { padding-inline: .45rem; font-size: .8125rem; }
+        }
+    </style>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+<body class="app-shell text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+    {% set path = request.url.path %}
 
     <!-- Top Navigation Bar -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
             <!-- Brand Logo -->
-            <a href="/" class="flex items-center gap-2 group">
+            <a href="/" aria-label="Sampark home" class="flex items-center gap-2 group shrink-0">
                 <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md group-hover:bg-indigo-700 transition">
                     <i data-lucide="car" class="w-5 h-5"></i>
                 </div>
@@ -42,47 +55,45 @@
                     <span class="text-xl font-black tracking-tight text-slate-900 group-hover:text-indigo-600 transition">
                         Sampark<span class="text-indigo-600">.</span>
                     </span>
-                    <span class="text-[10px] text-slate-500 uppercase tracking-widest font-semibold -mt-1">Vehicle Connect</span>
                 </div>
             </a>
 
             <!-- Right Navigation -->
-            <div class="flex items-center gap-1 sm:gap-3">
-                <a href="/" class="text-sm font-medium text-slate-600 hover:text-indigo-600 px-3 py-2 rounded-lg hover:bg-slate-50 transition">
+            <nav aria-label="Main navigation" class="app-nav">
+                <a href="/search" class="app-nav-link" {% if path in ["/", "/search"] %}aria-current="page"{% endif %}>
                     Search
                 </a>
 
                 {% if current_user %}
                     {% set unread_count = unread_ids | default([]) | length %}
-                    <a href="/messages" class="relative text-sm font-semibold text-slate-600 hover:text-indigo-600 px-2 py-2 rounded-lg hover:bg-slate-50 transition">
+                    <a href="/messages" class="app-nav-link" {% if path == "/messages" or path.startswith("/messages/") %}aria-current="page"{% endif %}>
                         Messages
                         <span id="message-badge" aria-hidden="true" class="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-white {% if not unread_count %}hidden{% endif %}">{{ "99+" if unread_count > 99 else unread_count }}</span>
                         <span id="message-badge-label" class="sr-only" aria-live="polite">{% if unread_count %}{{ unread_count }} unread conversation{% if unread_count != 1 %}s{% endif %}{% endif %}</span>
                     </a>
-                    <a href="/dashboard" class="text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2 sm:px-4 py-2 rounded-xl transition flex items-center gap-2">
-                        <i data-lucide="layout-dashboard" class="hidden sm:block w-4 h-4"></i>
+                    <a href="/dashboard" class="app-nav-link" {% if path == "/dashboard" or path.startswith("/dashboard/") %}aria-current="page"{% endif %}>
                         <span>Dashboard</span>
                     </a>
-                    <a href="/logout" class="text-sm font-medium text-red-600 hover:text-red-700 px-3 py-2 rounded-lg hover:bg-red-50 transition">
+                    <a href="/logout" class="app-nav-link">
                         Logout
                     </a>
                 {% else %}
                     <!-- Options shown when NOT logged in -->
-                    <a href="/login" class="text-sm font-medium text-slate-700 hover:text-indigo-600 px-3.5 py-2 rounded-xl hover:bg-slate-100 transition">
+                    <a href="/login" class="app-nav-link" {% if path == "/login" %}aria-current="page"{% endif %}>
                         Sign In
                     </a>
                     <a href="/register" class="text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-xl shadow-sm hover:shadow transition">
                         Register
                     </a>
                 {% endif %}
-            </div>
+            </nav>
         </div>
     </header>
 
     <!-- Alert / Toast Messages -->
     {% if error %}
     <div class="max-w-4xl mx-auto px-4 mt-4 w-full">
-        <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-3 text-sm">
+        <div role="alert" class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center gap-3 text-sm">
             <i data-lucide="alert-circle" class="w-5 h-5 text-red-500 shrink-0"></i>
             <span>{{ error }}</span>
         </div>
@@ -91,7 +102,7 @@
 
     {% if success %}
     <div class="max-w-4xl mx-auto px-4 mt-4 w-full">
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-sm">
+        <div role="status" class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3 text-sm">
             <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 shrink-0"></i>
             <span>{{ success }}</span>
         </div>
@@ -106,17 +117,8 @@
     <!-- Footer -->
     <footer class="bg-white border-t border-slate-200 py-8 text-center text-sm text-slate-500 mt-16">
         <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div class="flex items-center gap-2">
-                <span class="font-bold text-slate-800">Sampark</span>
-                <span>• Contact vehicle owners safely & quickly</span>
-            </div>
-            <div class="flex items-center gap-4 text-xs text-slate-400">
-                <span>Privacy Safe</span>
-                <span>•</span>
-                <span>Masked Number</span>
-                <span>•</span>
-                <span>Direct Calling</span>
-            </div>
+            <a href="/" class="font-bold text-slate-800">Sampark</a>
+            <span>Vehicle owner lookup and messaging</span>
         </div>
     </footer>
 

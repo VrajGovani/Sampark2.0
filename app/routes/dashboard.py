@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import UnreadChat, Vehicle, SearchLog, VehicleAlert
-from ..auth import require_login, clean_vehicle_number, get_current_user
+from urllib.parse import urlencode
+from ..auth import PLATE_HELP, require_login, clean_vehicle_number, get_current_user, valid_vehicle_number
 from ..templates_engine import templates
 
 router = APIRouter()
@@ -208,9 +209,9 @@ def add_vehicle(
     current_user = require_login(request, db)
     clean_v_num = clean_vehicle_number(vehicle_number)
 
-    if not clean_v_num:
+    if not valid_vehicle_number(vehicle_number):
         return responses.RedirectResponse(
-            url="/dashboard?error=Please+enter+a+valid+vehicle+plate+number.",
+            url="/dashboard?" + urlencode({"error": PLATE_HELP}),
             status_code=status.HTTP_303_SEE_OTHER
         )
 

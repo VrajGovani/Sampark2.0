@@ -22,6 +22,21 @@ def clean_vehicle_number(raw_str: str) -> str:
         return ""
     return re.sub(r"[^A-Za-z0-9]", "", raw_str).upper()
 
+
+PLATE_HELP = "Enter a plate like GJ 01 AB 1234 or 22 BH 1234 AA. The serial number must be 1 to 9999."
+PLATE_FORMAT = re.compile(
+    r"(?:[A-Z]{2}(?:[0-9]{2}[A-Z]{0,3}|[0-9][A-Z]{1,3})(?!0+$)[0-9]{1,4}"
+    r"|[0-9]{2}BH(?!0000)[0-9]{4}[A-Z]{1,2})"
+)
+
+
+def valid_vehicle_number(raw: str) -> bool:
+    return bool(
+        len(raw) <= 24
+        and re.fullmatch(r"[A-Za-z0-9 .-]+", raw)
+        and PLATE_FORMAT.fullmatch(clean_vehicle_number(raw))
+    )
+
 def hash_password(password: str) -> str:
     salt = bcrypt.gensalt()
     return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")

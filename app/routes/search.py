@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import OwnerEmailAttempt, Vehicle, SearchLog, VehicleAlert
-from ..auth import get_current_user, clean_vehicle_number
+from ..auth import PLATE_HELP, get_current_user, clean_vehicle_number, valid_vehicle_number
 from ..templates_engine import templates
 from ..voice import initiate_masked_call
 from ..email_service import owner_email_settings, send_owner_message_email
@@ -51,7 +51,7 @@ def home_search(
     if q and q.strip():
         # User MUST be logged in to search owner details
         if not current_user:
-            encoded_next = urllib.parse.quote(f"/search?q={q.strip()}")
+            encoded_next = urllib.parse.quote("/search?" + urllib.parse.urlencode({"q": q.strip()}))
             return responses.RedirectResponse(
                 url=f"/login?next={encoded_next}&error=Please+sign+in+first+to+search+vehicle+owner+details.",
                 status_code=status.HTTP_303_SEE_OTHER
@@ -63,6 +63,7 @@ def home_search(
             Vehicle.vehicle_number == normalized_q,
             Vehicle.is_active == True
         ).first()
+        invalid_plate = not vehicle and not valid_vehicle_number(q)
 
         clean_wa_phone = ""
         masked_phone = ""
@@ -88,11 +89,11 @@ def home_search(
                 "request": request,
                 "current_user": current_user,
                 "query": q,
-                "searched": True,
+                "searched": not invalid_plate,
                 "vehicle": vehicle,
                 "masked_phone": masked_phone,
                 "clean_wa_phone": clean_wa_phone,
-                "error": error,
+                "error": PLATE_HELP if invalid_plate else error,
                 "success": success
             }
         )
@@ -150,6 +151,8 @@ def api_search(
     ).first()
 
     if not vehicle:
+        if not valid_vehicle_number(q):
+            return responses.JSONResponse(status_code=400, content={"error": PLATE_HELP})
         return {
             "found": False,
             "query": q,

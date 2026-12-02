@@ -79,6 +79,10 @@ Set these environment variables in the Vercel project before deploying:
 | `DATABASE_URL` | The PostgreSQL connection URL used by the existing deployment if you want to retain its accounts and vehicles |
 | `SECRET_KEY` | A strong secret for signing Sampark sessions |
 | `FIREBASE_API_KEY` | The Web API key for the Firebase project used for registration |
+
+### Branded email verification
+
+After deploying, open **Firebase Console → Authentication → Templates → Email address verification**. Set the custom action URL to `https://connectra-seven.vercel.app/auth/email-action` for this production project. Firebase applies that URL to every auth email template, so use it only when this Firebase project sends verification emails exclusively. The handler supports the app's signup verification flow.
 | `BREVO_API_KEY` | The credential used to send owner emails |
 | `BREVO_FROM_EMAIL` | The active sender address configured in Brevo |
 

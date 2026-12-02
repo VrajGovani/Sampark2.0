@@ -55,7 +55,7 @@
         {% endif %}
     </div>
     {% else %}
-    <h1 class="mb-5 text-3xl font-black tracking-tight text-slate-900">Messages</h1>
+    <h1 class="mb-5 text-3xl font-bold tracking-tight text-slate-900">Messages</h1>
     <div data-message-inbox class="divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         {% for chat in chats %}
         <a href="/messages/{{ chat.vehicle_id }}/{{ chat.visitor_id }}" class="flex items-center gap-4 p-4 transition hover:bg-indigo-50 sm:px-6">

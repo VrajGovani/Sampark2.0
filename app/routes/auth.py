@@ -19,6 +19,8 @@ from ..auth import (
     create_access_token,
     get_current_user,
     clean_vehicle_number,
+    PLATE_HELP,
+    valid_vehicle_number,
 )
 from ..sms import clean_phone_for_sms
 from ..firebase_email import (
@@ -26,10 +28,39 @@ from ..firebase_email import (
     is_email_verified,
     send_verification_link,
     start_email_verification,
+    apply_email_verification,
 )
 from ..templates_engine import templates
 
 router = APIRouter()
+
+
+def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200):
+    return templates.TemplateResponse(
+        request=request,
+        name="email_action.html",
+        context={"state": state, "code": code},
+        status_code=status_code,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+@router.get("/auth/email-action", include_in_schema=False)
+def email_action(request: Request, mode: str = "", oobCode: str = ""):
+    if mode != "verifyEmail" or not 1 <= len(oobCode) <= 2048:
+        return email_action_page(request, "invalid", status_code=400)
+    return email_action_page(request, "confirm", oobCode)
+
+
+@router.post("/auth/email-action", include_in_schema=False)
+def confirm_email_action(request: Request, code: str = Form(..., min_length=1, max_length=2048)):
+    try:
+        apply_email_verification(code)
+    except FirebaseEmailError as error:
+        if str(error) in {"INVALID_OOB_CODE", "EXPIRED_OOB_CODE", "USER_DISABLED", "USER_NOT_FOUND"}:
+            return email_action_page(request, "invalid", status_code=400)
+        return email_action_page(request, "retry", code, status_code=503)
+    return email_action_page(request, "verified")
 
 def is_safe_redirect(url: Optional[str]) -> bool:
     """Ensure redirect URL starts with / and not // to prevent open redirect vulnerabilities."""
@@ -163,8 +194,10 @@ def register_submit(
     email = email.strip().lower()
     vehicle = clean_vehicle_number(vehicle_number or "")
 
-    if not name or len(name) > 100 or len(phone) != 10 or len(vehicle) > 30:
-        error = "Enter a valid name, 10-digit mobile number, and optional vehicle plate."
+    if not name or len(name) > 100 or len(phone) != 10:
+        error = "Enter a valid name and 10-digit mobile number."
+    elif vehicle_number and vehicle_number.strip() and not valid_vehicle_number(vehicle_number):
+        error = PLATE_HELP
     elif len(email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         error = "Enter a valid email address."
     elif len(password) < 6 or len(password.encode("utf-8")) > 72:
@@ -177,7 +210,7 @@ def register_submit(
         error = None
 
     if error:
-        return registration_page(request, vehicle, next or "", name, phone, email, error, 400)
+        return registration_page(request, vehicle_number or "", next or "", name, phone, email, error, 400)
 
     now = datetime.utcnow()
     recent = db.query(OTPVerification).filter(

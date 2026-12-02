@@ -4,23 +4,16 @@
 
 {% block content %}
 <div class="py-12 md:py-20 flex items-center justify-center px-4">
-    <div class="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl p-8 text-center">
+    <div class="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-lg shadow-indigo-950/5 p-6 sm:p-9">
         
         <!-- Header Icon -->
-        <div class="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm">
+        <div class="w-14 h-14 bg-indigo-50 text-indigo-700 rounded-2xl flex items-center justify-center mb-6">
             <i data-lucide="mail-check" class="w-7 h-7"></i>
         </div>
 
-        <h2 class="text-2xl font-black text-slate-900">Check Your Email</h2>
-        <p class="text-sm text-slate-500 mt-1">
-            Open the verification link sent to <strong>{{ masked_email }}</strong>, then return to this page.</p>
-
-        {% if error %}
-        <p role="alert" class="mt-4 text-sm text-red-700">{{ error }}</p>
-        {% endif %}
-        {% if success %}
-        <p role="status" class="mt-4 text-sm text-emerald-700">{{ success }}</p>
-        {% endif %}
+        <h1 class="text-3xl font-bold tracking-tight text-slate-900">Check your inbox</h1>
+        <p class="text-sm leading-6 text-slate-600 mt-3 break-words">
+            Open the verification link sent to <strong>{{ masked_email }}</strong>. After confirming your email, return to this tab to finish signing up.</p>
 
         <!-- OTP Verification Form -->
         <form action="/verify-otp" method="POST" class="mt-6 space-y-4 text-left">
@@ -32,7 +25,7 @@
                 class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mt-4 text-base"
             >
                 <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                <span>Check email verification</span>
+                <span>Finish registration</span>
             </button>
         </form>
 
@@ -48,8 +41,8 @@
             </form>
         </div>
 
-        <div class="mt-3 text-center">
-            <a href="/register" class="text-xs text-slate-400 hover:text-slate-600">
+        <div class="mt-4">
+            <a href="/register" class="text-sm text-slate-600 hover:text-indigo-700">
                 &larr; Change email or phone
             </a>
         </div>
