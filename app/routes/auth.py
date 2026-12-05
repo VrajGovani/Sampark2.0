@@ -10,13 +10,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import User, Vehicle, OTPVerification
+from ..models import User, Vehicle, OTPVerification, RegistrationLink
+from ..account_security import allow_attempt, check_form, form_token, public_base_url, token_digest
+from ..email_service import send_account_link_email
 from ..auth import (
     ALGORITHM,
     SECRET_KEY,
     hash_password,
     verify_password,
     create_access_token,
+    create_session_token,
     get_current_user,
     clean_vehicle_number,
     PLATE_HELP,
@@ -27,7 +30,6 @@ from ..firebase_email import (
     FirebaseEmailError,
     is_email_verified,
     send_verification_link,
-    start_email_verification,
     apply_email_verification,
 )
 from ..templates_engine import templates
@@ -35,14 +37,17 @@ from ..templates_engine import templates
 router = APIRouter()
 
 
-def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200):
-    return templates.TemplateResponse(
+def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200, action="/auth/email-action"):
+    csrf, nonce = form_token(request)
+    response = templates.TemplateResponse(
         request=request,
         name="email_action.html",
-        context={"state": state, "code": code},
+        context={"state": state, "code": code, "csrf": csrf, "action": action},
         status_code=status_code,
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
+    response.set_cookie("sampark_account_form", nonce, httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=3600)
+    return response
 
 
 @router.get("/auth/email-action", include_in_schema=False)
@@ -53,13 +58,47 @@ def email_action(request: Request, mode: str = "", oobCode: str = ""):
 
 
 @router.post("/auth/email-action", include_in_schema=False)
-def confirm_email_action(request: Request, code: str = Form(..., min_length=1, max_length=2048)):
+def confirm_email_action(request: Request, code: str = Form(..., min_length=1, max_length=2048), csrf: str = Form(...)):
+    check_form(request, csrf)
     try:
         apply_email_verification(code)
     except FirebaseEmailError as error:
         if str(error) in {"INVALID_OOB_CODE", "EXPIRED_OOB_CODE", "USER_DISABLED", "USER_NOT_FOUND"}:
             return email_action_page(request, "invalid", status_code=400)
         return email_action_page(request, "retry", code, status_code=503)
+    return email_action_page(request, "verified")
+
+
+def registration_link_record(db, token):
+    if not 20 <= len(token) <= 200:
+        return None, None
+    link = db.get(RegistrationLink, token_digest(token))
+    if not link or link.used or link.expires_at <= datetime.utcnow():
+        return None, None
+    record = db.get(OTPVerification, link.registration_id)
+    if not record or record.is_used or record.expires_at <= datetime.utcnow():
+        return None, None
+    return link, record
+
+
+@router.get("/auth/verify-email", include_in_schema=False)
+def verify_registration_email(request: Request, token: str = "", db: Session = Depends(get_db)):
+    link, _ = registration_link_record(db, token)
+    return email_action_page(request, "confirm" if link else "invalid", token if link else "", 200 if link else 400, action="/auth/verify-email")
+
+
+@router.post("/auth/verify-email", include_in_schema=False)
+def confirm_registration_email(request: Request, code: str = Form(..., max_length=200), csrf: str = Form(...), db: Session = Depends(get_db)):
+    check_form(request, csrf)
+    link, record = registration_link_record(db, code)
+    if not link:
+        return email_action_page(request, "invalid", status_code=400)
+    consumed = db.query(RegistrationLink).filter(RegistrationLink.token_hash == link.token_hash, RegistrationLink.used.is_(False), RegistrationLink.expires_at > datetime.utcnow()).update({RegistrationLink.used: True}, synchronize_session=False)
+    if not consumed:
+        db.rollback()
+        return email_action_page(request, "invalid", status_code=400)
+    record.otp_code = "verified"
+    db.commit()
     return email_action_page(request, "verified")
 
 def is_safe_redirect(url: Optional[str]) -> bool:
@@ -95,7 +134,8 @@ def login_page(
             "request": request,
             "current_user": None,
             "next_url": next or "",
-            "error": error
+            "error": error,
+            "success": request.query_params.get("success"),
         }
     )
 
@@ -127,7 +167,7 @@ def login_submit(
         )
 
     # Issue session token
-    token = create_access_token({"user_id": user.id, "phone": user.phone})
+    token = create_session_token(user)
     target = next if is_safe_redirect(next) else "/dashboard?success=Welcome+back!"
     response = responses.RedirectResponse(
         url=target,
@@ -146,6 +186,15 @@ VERIFICATION_LIFETIME = timedelta(minutes=50)
 SEND_COOLDOWN = timedelta(minutes=1)
 FIREBASE_REGISTRATION_MARKER = "firebase"
 FIREBASE_TOKEN_COOKIE = "sampark_pending_email"
+
+
+def send_registration_email(request, db, record):
+    token = secrets.token_urlsafe(32)
+    link = public_base_url(request) + "/auth/verify-email?" + urlencode({"token": token})
+    db.add(RegistrationLink(token_hash=token_digest(token), registration_id=record.id,
+                            expires_at=min(record.expires_at, datetime.utcnow() + timedelta(minutes=30))))
+    db.commit()
+    return send_account_link_email(record.email, link, "verify", record.name)
 
 
 def registration_page(request, vehicle="", next_url="", name="", phone="", email="", error=None, status_code=200):
@@ -200,8 +249,8 @@ def register_submit(
         error = PLATE_HELP
     elif len(email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         error = "Enter a valid email address."
-    elif len(password) < 6 or len(password.encode("utf-8")) > 72:
-        error = "Enter a password with at least six characters and at most 72 bytes."
+    elif len(password) < 8 or len(password.encode("utf-8")) > 72:
+        error = "Enter a password with at least eight characters and at most 72 bytes."
     elif db.query(User).filter((User.phone == phone) | (User.email == email)).first():
         error = "An account already uses this email or mobile number. Please sign in."
     elif vehicle and db.query(Vehicle).filter(Vehicle.vehicle_number == vehicle).first():
@@ -223,16 +272,11 @@ def register_submit(
             "A code was requested recently. Wait a minute before trying again.", 429,
         )
 
-    try:
-        firebase_token = start_email_verification(email, password)
-    except FirebaseEmailError as error:
-        message, status_code = {
-            "INVALID_LOGIN_CREDENTIALS": ("Use the password you entered when you first started this signup.", 400),
-            "INVALID_PASSWORD": ("Use the password you entered when you first started this signup.", 400),
-            "PASSWORD_DOES_NOT_MEET_REQUIREMENTS": ("Choose a stronger password and try again.", 400),
-            "TOO_MANY_ATTEMPTS_TRY_LATER": ("Too many requests. Try again later.", 429),
-        }.get(str(error), ("We couldn't start email verification. Please try again later.", 503))
-        return registration_page(request, vehicle, next or "", name, phone, email, message, status_code)
+    public_base_url(request)
+    client_ip = request.client.host if request.client else "unknown"
+    if not allow_attempt(db, f"registration:{client_ip}", maximum=10):
+        return registration_page(request, vehicle, next or "", name, phone, email, "Too many requests. Try again in 15 minutes.", 429)
+    firebase_token = secrets.token_urlsafe(32)
 
     record = OTPVerification(
         email=email,
@@ -240,13 +284,16 @@ def register_submit(
         name=name,
         hashed_password=hash_password(password),
         vehicle_number=vehicle or None,
-        otp_code=FIREBASE_REGISTRATION_MARKER,
+        otp_code="pending",
         created_at=now,
         expires_at=now + VERIFICATION_LIFETIME,
         is_used=False,
     )
     db.add(record)
     db.flush()
+    if not send_registration_email(request, db, record):
+        return registration_page(request, vehicle, next or "", name, phone, email,
+                                 "We couldn't send your verification email. Please try again later.", 503)
     challenge = create_access_token(
         {"email_registration_id": record.id, "firebase_token_hash": firebase_token_hash(firebase_token)},
         VERIFICATION_LIFETIME,
@@ -278,7 +325,7 @@ def pending_email_registration(request, db, challenge):
     if not isinstance(record_id, int):
         return None
     record = db.get(OTPVerification, record_id)
-    if not record or record.is_used or not record.email or record.otp_code != FIREBASE_REGISTRATION_MARKER:
+    if not record or record.is_used or not record.email or record.otp_code not in {FIREBASE_REGISTRATION_MARKER, "pending", "verified"}:
         return None
     if record.expires_at <= datetime.utcnow():
         return None
@@ -325,13 +372,13 @@ def verify_otp_submit(
     if not record:
         return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)
 
-    try:
-        verified = is_email_verified(request.cookies[FIREBASE_TOKEN_COOKIE], record.email)
-    except FirebaseEmailError:
-        return email_verification_page(
-            request, record, challenge, next, error="We couldn't check your email verification. Try again.",
-            status_code=503,
-        )
+    verified = record.otp_code == "verified"
+    if record.otp_code == FIREBASE_REGISTRATION_MARKER:
+        try:
+            verified = is_email_verified(request.cookies[FIREBASE_TOKEN_COOKIE], record.email)
+        except FirebaseEmailError:
+            return email_verification_page(request, record, challenge, next,
+                error="We couldn't check your email verification. Try again.", status_code=503)
     if not verified:
         return email_verification_page(
             request, record, challenge, next, error="Open the link in your email first, then try again.",
@@ -363,7 +410,7 @@ def verify_otp_submit(
                 contact_phone=record.phone,
                 notes="Default registration",
             ))
-        token = create_access_token({"user_id": user.id, "phone": user.phone})
+        token = create_session_token(user)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -401,13 +448,16 @@ def resend_otp(
         return email_verification_page(
             request, record, challenge, next, error="Wait a minute before requesting another email.", status_code=429,
         )
-    try:
-        send_verification_link(request.cookies[FIREBASE_TOKEN_COOKIE])
-    except FirebaseEmailError:
-        db.rollback()
-        return email_verification_page(
-            request, record, challenge, next, error="We couldn't resend the email. Try again later.", status_code=503,
-        )
+    if record.otp_code == FIREBASE_REGISTRATION_MARKER:
+        try:
+            send_verification_link(request.cookies[FIREBASE_TOKEN_COOKIE])
+        except FirebaseEmailError:
+            db.rollback()
+            return email_verification_page(request, record, challenge, next, error="We couldn't resend the email. Try again later.", status_code=503)
+    elif record.otp_code == "verified":
+        return email_verification_page(request, record, challenge, next, success="Your email is already verified. Finish registration below.")
+    elif not send_registration_email(request, db, record):
+        return email_verification_page(request, record, challenge, next, error="We couldn't resend the email. Try again later.", status_code=503)
     db.commit()
     return email_verification_page(request, record, challenge, next, success="Verification email sent again.")
 

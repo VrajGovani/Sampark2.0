@@ -3,6 +3,35 @@ from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, I
 from sqlalchemy.orm import relationship
 from .database import Base
 
+
+class AccountLink(Base):
+    __tablename__ = "account_links"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    purpose = Column(String(20), nullable=False)
+    email = Column(String(120), nullable=False)
+    credential_tag = Column(String(64), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False, nullable=False)
+
+
+class AccountRateLimit(Base):
+    __tablename__ = "account_rate_limits"
+
+    key = Column(String(64), primary_key=True)
+    window_start = Column(DateTime, nullable=False)
+    attempts = Column(Integer, nullable=False, default=1)
+
+
+class RegistrationLink(Base):
+    __tablename__ = "registration_links"
+
+    token_hash = Column(String(64), primary_key=True)
+    registration_id = Column(Integer, ForeignKey("otp_verifications.id"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False, nullable=False)
+
 class User(Base):
     __tablename__ = "users"
 

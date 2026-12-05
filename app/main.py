@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import RedirectResponse, JSONResponse
 import os
 
-from .routes import search, auth, chat, dashboard
+from .routes import search, auth, chat, dashboard, account
 from .database import initialize_database
 
 app = FastAPI(
@@ -57,6 +57,7 @@ app.include_router(search.router)
 app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(chat.router)
+app.include_router(account.router)
 
 if __name__ == "__main__":
     import uvicorn

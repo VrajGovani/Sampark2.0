@@ -69,6 +69,8 @@
         @media (max-width: 479px) {
             .app-nav { gap: .25rem; }
             .app-nav-link { padding-inline: .55rem; font-size: .8125rem; }
+            .app-nav-auth { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+            .app-nav-auth .app-nav-link { padding-inline: .45rem; font-size: .75rem; }
         }
         @media (prefers-reduced-motion: reduce) {
             .app-shell *, .app-shell *::before, .app-shell *::after {
@@ -100,7 +102,7 @@
             </a>
 
             <!-- Right Navigation -->
-            <nav aria-label="Main navigation" class="app-nav">
+            <nav aria-label="Main navigation" class="app-nav {{ 'app-nav-auth' if current_user else '' }}">
                 <a href="/search" class="app-nav-link" {% if path in ["/", "/search"] %}aria-current="page"{% endif %}>
                     Search
                 </a>
@@ -113,10 +115,11 @@
                         <span id="message-badge-label" class="sr-only" aria-live="polite">{% if unread_count %}{{ unread_count }} unread conversation{% if unread_count != 1 %}s{% endif %}{% endif %}</span>
                     </a>
                     <a href="/dashboard" class="app-nav-link" {% if path == "/dashboard" or path.startswith("/dashboard/") %}aria-current="page"{% endif %}>
-                        <span>My vehicles</span>
+                        <span><span class="hidden min-[380px]:inline">My </span>vehicles</span>
                     </a>
-                    <a href="/logout" class="app-nav-link">
-                        Logout
+                    <a href="/account" class="app-nav-link" {% if path == "/account" %}aria-current="page"{% endif %}>Account</a>
+                    <a href="/logout" class="app-nav-link min-w-11">
+                        <i data-lucide="log-out" class="h-4 w-4 sm:hidden" aria-hidden="true"></i><span class="sr-only sm:not-sr-only">Logout</span>
                     </a>
                 {% else %}
                     <!-- Options shown when NOT logged in -->

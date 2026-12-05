@@ -2,7 +2,7 @@
 {% block title %}Messages - Sampark{% endblock %}
 
 {% block content %}
-<section class="mx-auto max-w-3xl px-4 pt-8 sm:pt-12">
+<section class="mx-auto max-w-3xl px-4 pb-8 pt-6 sm:pt-10">
     {% if vehicle %}
     {% set thread_path = "/messages/" ~ vehicle.id ~ "/" ~ visitor_id %}
     <a href="/messages" class="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:underline">
@@ -15,7 +15,7 @@
             </span>
             <div class="min-w-0">
                 <h1 class="break-words text-lg font-bold text-slate-900">{{ participant }}</h1>
-                <p class="font-mono text-sm font-semibold text-slate-500">{{ vehicle.vehicle_number }}</p>
+                <p class="mt-1 text-sm text-slate-500">Conversation about <span class="font-mono font-semibold">{{ vehicle.vehicle_number }}</span></p>
             </div>
         </header>
 
@@ -43,11 +43,12 @@
         {% else %}
         <form id="chat-form" action="{{ thread_path }}" method="post" data-cursor="{{ messages[-1].id if messages else 0 }}" class="border-t border-slate-200 p-4 sm:px-6">
             <p id="chat-paused" {% if vehicle.is_active %}hidden{% endif %} class="mb-3 text-sm text-slate-600">Vehicle lookup is paused. You can still read this conversation.</p>
-            <label for="chat-message" class="sr-only">Your message</label>
+            <label for="chat-message" class="mb-2 block text-sm font-semibold text-slate-700">Your message</label>
             <div class="flex items-end gap-2">
-                <textarea id="chat-message" name="message" placeholder="Write a message" rows="2" required maxlength="1000" disabled class="min-w-0 flex-1 resize-y rounded-xl border border-slate-300 p-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100"></textarea>
-                <button type="submit" disabled class="rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">Send</button>
+                <textarea id="chat-message" name="message" placeholder="Write a message…" aria-describedby="chat-composer-help" rows="1" required maxlength="1000" disabled class="max-h-40 min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-slate-300 p-3 text-base leading-6 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100"></textarea>
+                <button type="submit" disabled class="min-h-12 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-50">Send</button>
             </div>
+            <p id="chat-composer-help" class="mt-2 text-xs text-slate-500">Enter to send · Shift+Enter for a new line</p>
             <p id="chat-send-status" role="status" class="mt-2 text-sm text-red-700" hidden></p>
             <p id="chat-refresh-status" role="status" class="mt-2 text-sm text-slate-600" hidden></p>
             <noscript><p class="mt-2 text-sm text-slate-600">Enable JavaScript to send and receive new messages.</p></noscript>
@@ -55,7 +56,10 @@
         {% endif %}
     </div>
     {% else %}
-    <h1 class="mb-5 text-3xl font-bold tracking-tight text-slate-900">Messages</h1>
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div><p class="mb-2 text-xs font-bold uppercase tracking-widest text-indigo-600">Your conversations</p><h1 class="text-3xl font-bold tracking-tight text-slate-900">Messages</h1><p class="mt-2 text-sm text-slate-600">Keep vehicle conversations in one place.</p></div>
+        <a href="/search" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"><i data-lucide="search" class="h-4 w-4" aria-hidden="true"></i> Find a vehicle</a>
+    </div>
     <div data-message-inbox class="divide-y divide-slate-200 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         {% for chat in chats %}
         <a href="/messages/{{ chat.vehicle_id }}/{{ chat.visitor_id }}" class="flex items-center gap-4 p-4 transition hover:bg-indigo-50 sm:px-6">
@@ -141,9 +145,24 @@
 
         function updateComposer() {
             input.disabled = !active || closed;
-            submit.disabled = input.disabled || sending;
+            submit.disabled = input.disabled || sending || !input.value.trim();
+            submit.textContent = sending ? "Sending…" : "Send";
+            form.setAttribute("aria-busy", String(sending));
             paused.hidden = active;
         }
+
+        function resizeComposer() {
+            input.style.height = "auto";
+            input.style.height = Math.min(input.scrollHeight, 160) + "px";
+            updateComposer();
+        }
+        input.addEventListener("input", resizeComposer);
+        input.addEventListener("keydown", event => {
+            if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+            event.preventDefault();
+            if (event.isComposing || event.keyCode === 229 || event.repeat || sending || input.disabled) return;
+            form.requestSubmit();
+        });
 
         function appendMessage(message) {
             document.getElementById("chat-empty")?.remove();
@@ -219,6 +238,7 @@
                     throw new Error(typeof error.detail === "string" ? error.detail : "Couldn’t send your message. Try again.");
                 }
                 if (input.value === draft) input.value = "";
+                resizeComposer();
             } catch (error) {
                 showStatus(sendStatus, error.message);
             } finally {

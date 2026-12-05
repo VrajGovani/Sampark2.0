@@ -27,22 +27,6 @@ def firebase_auth_request(action: str, **payload) -> dict:
     return data
 
 
-def start_email_verification(email: str, password: str) -> str:
-    credentials = {"email": email, "password": password, "returnSecureToken": True}
-    try:
-        auth = firebase_auth_request("signUp", **credentials)
-    except FirebaseEmailError as error:
-        if str(error) != "EMAIL_EXISTS":
-            raise
-        auth = firebase_auth_request("signInWithPassword", **credentials)
-    token = auth.get("idToken")
-    if not isinstance(token, str) or not token:
-        raise FirebaseEmailError("UNAVAILABLE")
-    if not is_email_verified(token, email):
-        send_verification_link(token)
-    return token
-
-
 def send_verification_link(token: str):
     firebase_auth_request("sendOobCode", requestType="VERIFY_EMAIL", idToken=token)
 

@@ -74,13 +74,25 @@ Set these environment variables in the Vercel project before deploying:
 | --- | --- |
 | `DATABASE_URL` | The PostgreSQL connection URL used by the existing deployment if you want to retain its accounts and vehicles |
 | `SECRET_KEY` | A strong secret for signing Sampark sessions |
-| `FIREBASE_API_KEY` | The Web API key for the Firebase project used for registration |
+| `APP_BASE_URL` | The public HTTPS origin for account email links |
+| `BREVO_API_KEY` | The credential used to send account and vehicle owner emails |
+| `BREVO_FROM_EMAIL` | The active sender address configured in Brevo |
+| `FIREBASE_API_KEY` | Optional compatibility for previously issued Firebase signup links |
 
 ### Branded email verification
 
-After deploying, open **Firebase Console → Authentication → Templates → Email address verification**. Set the custom action URL to `https://connectra-seven.vercel.app/auth/email-action` for this production project. Firebase applies that URL to every auth email template, so use it only when this Firebase project sends verification emails exclusively. The handler supports the app's signup verification flow.
-| `BREVO_API_KEY` | The credential used to send owner emails |
-| `BREVO_FROM_EMAIL` | The active sender address configured in Brevo |
+New signup verification, password recovery, and email change messages use the responsive HTML template in `app/templates/emails/account_link.html` and the verified Brevo sender. Each link expires after 30 minutes, is stored only as a hash, and requires an explicit confirmation or password submission. Opening a link does not consume it, so mail security scanners do not accidentally verify accounts.
 
-After deploying, check `/health` and test sign-in, vehicle search, and owner email before switching traffic. If Brevo restricts API access by IP, configure it for Vercel's outbound network before relying on owner email. Vercel Hobby does not provide static outbound IPs.
+Set `APP_BASE_URL` to the deployed site's HTTPS origin (for example `https://connectra-seven.vercel.app`). Localhost links work automatically during local development. The app never uses an arbitrary request host to generate production links. Previously issued Firebase verification links continue to work at `/auth/email-action` when `FIREBASE_API_KEY` is configured.
 
+### Account settings and password recovery
+
+- Select **Forgot password?** on the sign-in page, or visit `/forgot-password`.
+- Select **Account** in the navigation to update your name or mobile number, confirm a new email address, change your password, sign out everywhere, download account data, or delete your account.
+- Changing a phone number does not change existing vehicle contact numbers; manage those under **My vehicles**.
+- Password and verified email changes invalidate older sessions. Sessions created before this update must sign in once again.
+- New tables (`account_links`, `account_rate_limits`, and `registration_links`) are created by the existing startup database initialization. No existing columns or records are removed.
+- Account deletion removes local Sampark records and related conversations. Previously created Firebase verification identities and provider delivery logs follow those providers' separate retention settings.
+- Run account integration checks with `python -m unittest discover -s tests -v`. Tests use an isolated in-memory database and mocked email delivery.
+
+After deployment, verify `/health`, sign-in, registration, recovery, and owner email. If Brevo restricts API access by IP, configure it for the deployment's outgoing network.

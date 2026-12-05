@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }}</title></head>
+<body style="margin:0;padding:0;background:#f1f4f9;font-family:Arial,Helvetica,sans-serif;color:#14213b;">
+    {% set heading = "One last step. You're almost there." if purpose == "verify" else ("A fresh start for your password." if purpose == "reset" else "Let's confirm your new email.") %}
+    {% set button = "Verify my email" if purpose == "verify" else ("Reset my password" if purpose == "reset" else "Confirm new email") %}
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ button }} to continue securely. Your link is valid for 30 minutes.</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f4f9;"><tr><td align="center" style="padding:36px 16px;">
+        <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px;">
+            <tr><td style="padding:0 8px 22px;font-size:24px;font-weight:800;letter-spacing:-1px;color:#14213b;">Sampark<span style="color:#4f46e5;">.</span><span style="display:block;margin-top:6px;font-size:12px;letter-spacing:1.5px;font-weight:600;color:#64748b;">A BETTER WAY TO CONNECT</span></td></tr>
+            <tr><td style="background:#14213b;border-radius:20px 20px 0 0;padding:36px 32px;">
+                <p style="margin:0 0 14px;color:#c7d2fe;font-size:11px;font-weight:bold;letter-spacing:2px;">{{ 'WELCOME ABOARD' if purpose == 'verify' else 'YOUR ACCOUNT, PROTECTED' }}</p>
+                <h1 style="margin:0;color:#ffffff;font-size:30px;line-height:1.25;letter-spacing:-0.8px;">{{ heading }}</h1>
+            </td></tr>
+            <tr><td style="padding:32px;background:#ffffff;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 20px 20px;">
+                <p style="margin:0 0 16px;font-size:16px;font-weight:bold;">Hello{% if name %} {{ name }}{% endif %},</p>
+                <p style="margin:0 0 26px;color:#475569;font-size:15px;line-height:1.8;">{% if purpose == "verify" %}Welcome to Sampark. Confirm your email address to finish setting up your account and connect with vehicle owners when it matters.{% elif purpose == "reset" %}We received a request to reset your Sampark password. Use the button below to choose a new password and securely get back to your account.{% else %}You requested to use this email address for your Sampark account. Confirm it below. Your current email will stay active until you complete this step.{% endif %}</p>
+                <table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#4f46e5" style="border-radius:10px;mso-padding-alt:16px 28px;"><a href="{{ link }}" style="display:inline-block;padding:16px 28px;color:#ffffff;font-size:15px;font-weight:bold;text-decoration:none;border-radius:10px;">{{ button }} &rarr;</a></td></tr></table>
+                <p style="margin:22px 0 26px;color:#64748b;font-size:13px;line-height:1.7;">For your security, this link expires in <strong>30 minutes</strong> and can only be used once.</p>
+                <div style="border-top:1px solid #e2e8f0;padding-top:22px;">
+                    <p style="margin:0 0 10px;color:#64748b;font-size:12px;line-height:1.7;">Button not working? Copy and paste this link into your browser:</p>
+                    <p style="margin:0;font-size:12px;line-height:1.7;word-break:break-all;overflow-wrap:anywhere;"><a href="{{ link }}" style="color:#4338ca;">{{ link }}</a></p>
+                </div>
+            </td></tr>
+            <tr><td align="center" style="padding:24px 12px 0;"><p style="margin:0;color:#64748b;font-size:12px;line-height:1.8;">Didn't request this email? You can safely ignore it.<br>Sampark will never ask you to share your password or verification link.</p><p style="margin:16px 0 0;color:#64748b;font-size:11px;">Sampark &middot; Vehicle owner lookup and messaging</p></td></tr>
+        </table>
+    </td></tr></table>
+</body>
+</html>

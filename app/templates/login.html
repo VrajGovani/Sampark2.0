@@ -19,17 +19,17 @@
 
             <div>
                 <label for="login-phone" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1">
-                    Phone Number
+                    Phone number or email
                 </label>
                 <div class="relative">
                     <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
                         <i data-lucide="phone" class="w-4 h-4"></i>
                     </span>
                     <input
-                        type="tel"
+                        type="text"
                         id="login-phone" name="phone" autocomplete="username"
                         required
-                        placeholder="e.g. 9876543210"
+                        placeholder="Mobile number or email address"
                         class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-slate-900 font-medium transition"
                     />
                 </div>
@@ -52,6 +52,8 @@
                     />
                 </div>
             </div>
+
+            <div class="text-right"><a href="/forgot-password" class="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 hover:underline">Forgot password?</a></div>
 
             <button
                 type="submit"

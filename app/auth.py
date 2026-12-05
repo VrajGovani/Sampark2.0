@@ -1,5 +1,7 @@
 import re
 import os
+import hashlib
+import hmac
 from datetime import datetime, timedelta
 from typing import Optional
 import jwt
@@ -56,6 +58,15 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
+
+def credential_tag(user: User) -> str:
+    identity = f"{user.id}:{user.email or ''}:{user.hashed_password}"
+    return hmac.new(SECRET_KEY.encode(), identity.encode(), hashlib.sha256).hexdigest()
+
+
+def create_session_token(user: User) -> str:
+    return create_access_token({"user_id": user.id, "credential_tag": credential_tag(user)})
+
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> Optional[User]:
     """
     Retrieves user from cookie or returns None if unauthenticated.
@@ -75,7 +86,11 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> Optiona
         user_id: int = payload.get("user_id")
         if user_id is None:
             return None
-        return db.query(User).filter(User.id == user_id).first()
+        user = db.query(User).filter(User.id == user_id).first()
+        tag = payload.get("credential_tag")
+        if not user or not isinstance(tag, str) or not hmac.compare_digest(tag, credential_tag(user)):
+            return None
+        return user
     except Exception:
         return None
 
