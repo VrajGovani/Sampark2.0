@@ -27,15 +27,55 @@
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        body.app-shell { background: radial-gradient(ellipse at 50% 0, #eef2ff 0, #f8fafc 38rem); }
-        .app-nav { display: flex; align-items: center; gap: .625rem; }
+        :root {
+            --app-focus: #4f46e5;
+            --app-surface: #f4f6fb;
+            --app-border: #dce3ef;
+            --app-ink: #14213b;
+        }
+        body.app-shell { background: var(--app-surface); }
+        .app-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
         .app-nav-link { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .75rem; border-radius: .75rem; color: #475569; font-size: .875rem; font-weight: 650; white-space: nowrap; }
         .app-nav-link:hover { background: #f1f5f9; color: #3730a3; }
         .app-nav-link[aria-current="page"] { background: #e0e7ff; color: #3730a3; }
-        :where(a, button, input, textarea, select):focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; }
+        .app-shell :is(a, button, input, textarea, select, summary):focus-visible {
+            outline: 2px solid var(--app-focus);
+            outline-offset: 3px;
+        }
+        .app-shell :is(button, summary):not(:disabled) { cursor: pointer; }
+        .app-shell main :is(button, summary), .app-shell main input:not([type="hidden"], [type="checkbox"], [type="radio"]) { min-height: 44px; }
+        .lookup-hero {
+            display: grid;
+            align-items: center;
+            gap: clamp(1.5rem, 5vw, 4.5rem);
+            padding: clamp(1.25rem, 5vw, 4rem);
+            border-radius: 1.75rem;
+            color: white;
+            background: radial-gradient(ellipse at 100% 0, #333780, transparent 65%), var(--app-ink);
+        }
+        .lookup-hero h1 { font-size: clamp(2.4rem, 5.5vw, 4.5rem); font-weight: 800; letter-spacing: -.055em; line-height: 1.03; }
+        .lookup-form { min-width: 0; padding: clamp(1rem, 3vw, 1.75rem); border-radius: 1.25rem; background: #fff; }
+        .lookup-field { display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid #94a3b8; border-radius: .75rem; overflow: hidden; }
+        .app-shell .lookup-field input:focus-visible { outline-offset: -3px; }
+        .lookup-feature { display: flex; align-items: flex-start; gap: .75rem; padding: 1.125rem; border: 1px solid var(--app-border); border-radius: 1rem; background: #fff; }
+        .lookup-feature > svg { width: 1.25rem; height: 1.25rem; flex: none; margin-top: .125rem; color: #4338ca; }
+        .lookup-feature h2 { color: var(--app-ink); font-weight: 700; }
+        .lookup-feature p { margin-top: .25rem; color: #475569; font-size: .875rem; line-height: 1.5; }
+        .alert-dialog { width: min(32rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 0; border-radius: 1.5rem; }
+        .alert-dialog::backdrop { background: rgb(15 23 42 / .7); }
+        @media (min-width: 768px) {
+            .lookup-hero { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
+        }
         @media (max-width: 479px) {
-            .app-nav { gap: .125rem; }
-            .app-nav-link { padding-inline: .45rem; font-size: .8125rem; }
+            .app-nav { gap: .25rem; }
+            .app-nav-link { padding-inline: .55rem; font-size: .8125rem; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .app-shell *, .app-shell *::before, .app-shell *::after {
+                animation: none !important;
+                transition: none !important;
+                scroll-behavior: auto !important;
+            }
         }
     </style>
     {% block extra_head %}{% endblock %}
@@ -44,14 +84,15 @@
     {% set path = request.url.path %}
 
     <!-- Top Navigation Bar -->
-    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3">Skip to content</a>
+    <header class="bg-white border-b border-slate-200">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <!-- Brand Logo -->
             <a href="/" aria-label="Sampark home" class="flex items-center gap-2 group shrink-0">
                 <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md group-hover:bg-indigo-700 transition">
                     <i data-lucide="car" class="w-5 h-5"></i>
                 </div>
-                <div class="hidden sm:flex flex-col">
+                <div>
                     <span class="text-xl font-black tracking-tight text-slate-900 group-hover:text-indigo-600 transition">
                         Sampark<span class="text-indigo-600">.</span>
                     </span>
@@ -72,7 +113,7 @@
                         <span id="message-badge-label" class="sr-only" aria-live="polite">{% if unread_count %}{{ unread_count }} unread conversation{% if unread_count != 1 %}s{% endif %}{% endif %}</span>
                     </a>
                     <a href="/dashboard" class="app-nav-link" {% if path == "/dashboard" or path.startswith("/dashboard/") %}aria-current="page"{% endif %}>
-                        <span>Dashboard</span>
+                        <span>My vehicles</span>
                     </a>
                     <a href="/logout" class="app-nav-link">
                         Logout
@@ -82,7 +123,7 @@
                     <a href="/login" class="app-nav-link" {% if path == "/login" %}aria-current="page"{% endif %}>
                         Sign In
                     </a>
-                    <a href="/register" class="text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-xl shadow-sm hover:shadow transition">
+                    <a href="/register" class="inline-flex min-h-11 items-center text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-3 rounded-xl transition" {% if path == "/register" %}aria-current="page"{% endif %}>
                         Register
                     </a>
                 {% endif %}
@@ -110,7 +151,7 @@
     {% endif %}
 
     <!-- Main Content Area -->
-    <main class="flex-1">
+    <main id="main-content" tabindex="-1" class="flex-1">
         {% block content %}{% endblock %}
     </main>
 

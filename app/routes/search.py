@@ -1,7 +1,6 @@
 import re
 import urllib.parse
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Request, Depends, Query, Form, responses, status
 from sqlalchemy.exc import IntegrityError

@@ -1,6 +1,5 @@
 import io
 import qrcode
-from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Request, Depends, Form, responses, status, Response, HTTPException
 from sqlalchemy.orm import Session

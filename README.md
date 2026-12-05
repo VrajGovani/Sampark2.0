@@ -55,10 +55,6 @@ A Python & FastAPI application inspired by [sampark.me/search](https://sampark.m
    - Web App: [http://127.0.0.1:8000](http://127.0.0.1:8000)
    - Interactive API Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-4. **Run Integration Tests**:
-   ```bash
-   python test_flow.py
-   ```
 
 ### Email a vehicle owner
 
