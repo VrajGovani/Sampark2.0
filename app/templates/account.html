@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Account settings - Sampark{% endblock %}
+{% block title %}Account settings - Connectra{% endblock %}
 {% block extra_head %}
 <style>
     .account-card{padding:clamp(20px,4vw,32px);border:1px solid var(--app-border);border-radius:24px;background:#fff;scroll-margin-top:24px}.account-card h2{font-size:20px;font-weight:750;color:var(--app-ink);letter-spacing:-.4px}.account-card .description{font-size:14px;color:#475569;margin-top:6px;margin-bottom:24px;line-height:1.65}.account-field{margin-top:18px}.account-field label{display:block;font-size:14px;font-weight:650;color:#334155;margin-bottom:7px}.account-input{width:100%;min-width:0;padding:11px 13px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#14213b;font-size:16px}.account-input:focus{border-color:#6366f1}.account-help{font-size:12px;color:#64748b;margin-top:7px;line-height:1.6}.account-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;padding:11px 18px;font-size:14px;font-weight:700;background:#4f46e5;color:#fff;margin-top:22px}.account-button:hover{background:#4338ca}.account-button:disabled{opacity:.6;cursor:wait}.account-outline{background:#fff;color:#4338ca;border:1px solid #c7d2fe}.account-outline:hover{background:#eef2ff}.account-card details+details{border-top:1px solid #e2e8f0;margin-top:24px;padding-top:24px}.account-card summary{min-height:44px;padding:10px 0;font-weight:650;font-size:14px;color:#334155}.account-card details form{padding-bottom:8px}.account-danger{background:#b91c1c}.account-danger:hover{background:#991b1b}
 </style>
 {% endblock %}
-{% macro field(id, label, name, type="text", value="", autocomplete="", help="", maxlength=200) %}
-<div class="account-field"><label for="{{ id }}">{{ label }}</label><input class="account-input" id="{{ id }}" name="{{ name }}" type="{{ type }}" {% if value %}value="{{ value }}"{% endif %} {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %} maxlength="{{ maxlength }}" {% if help %}aria-describedby="{{ id }}-help"{% endif %} required>{% if help %}<p class="account-help" id="{{ id }}-help">{{ help }}</p>{% endif %}</div>
+{% macro field(id, label, name, type="text", value="", autocomplete="", help="", maxlength=200, required=True) %}
+<div class="account-field"><label for="{{ id }}">{{ label }}</label><input class="account-input" id="{{ id }}" name="{{ name }}" type="{{ type }}" {% if value %}value="{{ value }}"{% endif %} {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %} maxlength="{{ maxlength }}" {% if help %}aria-describedby="{{ id }}-help"{% endif %} {% if required %}required{% endif %}>{% if help %}<p class="account-help" id="{{ id }}-help">{{ help }}</p>{% endif %}</div>
 {% endmacro %}
 {% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
 {% block content %}
@@ -18,36 +18,36 @@
             <nav aria-label="Account sections" class="flex flex-wrap gap-1 md:flex-col"><a href="#profile" class="app-nav-link justify-start">Profile</a><a href="#email" class="app-nav-link justify-start">Email address</a><a href="#security" class="app-nav-link justify-start">Security</a><a href="#data" class="app-nav-link justify-start">Your data</a></nav>
         </aside>
         <div class="min-w-0 space-y-5">
-            <section class="account-card" id="profile" aria-labelledby="profile-title"><h2 id="profile-title">Personal information</h2><p class="description">The name and mobile number you use on Sampark.</p>
+            <section class="account-card" id="profile" aria-labelledby="profile-title"><h2 id="profile-title">Personal information</h2><p class="description">The name and mobile number you use on Connectra.</p>
                 <form action="/account/profile" method="post">{{ csrf_field() }}
                     {{ field('profile-name', 'Full name', 'name', value=profile.name if profile else current_user.name, autocomplete='name', maxlength=100) }}
                     {{ field('profile-phone', 'Mobile number', 'phone', type='tel', value=profile.phone if profile else current_user.phone, autocomplete='tel-national', help='Enter a 10-digit mobile number. Update vehicle contact numbers separately in My vehicles.', maxlength=30) }}
-                    {{ field('profile-password', 'Current password', 'current_password', type='password', autocomplete='current-password', help='Confirm your password to save profile changes.') }}
+                    {% if not recent_auth %}<details class="mt-4"><summary>Changing your mobile number?</summary>{{ field('profile-password', 'Current password', 'current_password', type='password', autocomplete='current-password', help='Only needed when changing your mobile number. Your name can be updated without entering a password.', required=False) }}</details>{% endif %}
                     <button class="account-button" type="submit">Save profile</button>
                 </form>
             </section>
             <section class="account-card" id="email" aria-labelledby="email-title"><h2 id="email-title">Email address</h2><p class="description">Used for account recovery and messages about your vehicles.</p><div class="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-4 py-3"><span class="min-w-0 break-all text-sm font-semibold text-slate-800">{{ current_user.email or 'No email address added' }}</span><span class="text-xs text-slate-500">Current email</span></div>
                 <form action="/account/email" method="post">{{ csrf_field() }}
                     {{ field('new-email', 'New email address', 'email', type='email', value=new_email | default(''), autocomplete='email', help='We will send a confirmation link. Your email changes only after you verify it.', maxlength=120) }}
-                    {{ field('email-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}
+                    {% if not recent_auth %}{{ field('email-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}
                     <button class="account-button account-outline" type="submit">Send confirmation link</button>
                 </form>
             </section>
             <section class="account-card" id="security" aria-labelledby="security-title"><h2 id="security-title">Password &amp; security</h2><p class="description">A strong, unique password helps protect your account.</p>
                 <details open><summary>Change your password</summary><form action="/account/password" method="post">{{ csrf_field() }}
-                    {{ field('security-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}
-                    {{ field('new-password', 'New password', 'password', type='password', autocomplete='new-password', help='Use at least 8 characters. A longer passphrase is easier to remember. Maximum 72 bytes.') }}
+                    {% if not recent_auth %}{{ field('security-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}
+                    {{ field('new-password', 'New password', 'password', type='password', autocomplete='new-password', help='Choose a strong, unique password.') }}
                     {{ field('confirm-password', 'Confirm new password', 'confirmation', type='password', autocomplete='new-password') }}
                     <p class="account-help">Your other sessions will be signed out after changing your password.</p><button class="account-button" type="submit">Update password</button>
                 </form></details>
-                <details><summary>Sign out everywhere</summary><p class="text-sm leading-6 text-slate-600">Sign out of Sampark on all browsers and devices, including this one.</p><form action="/account/sign-out-all" method="post">{{ csrf_field() }}{{ field('sessions-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}<button class="account-button account-outline" type="submit">Sign out everywhere</button></form></details>
+                <details><summary>Sign out everywhere</summary><p class="text-sm leading-6 text-slate-600">Sign out of Connectra on all browsers and devices, including this one.</p><form action="/account/sign-out-all" method="post">{{ csrf_field() }}{{ field('sessions-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}<button class="account-button account-outline" type="submit">Sign out everywhere</button></form></details>
             </section>
             <section class="account-card" id="data" aria-labelledby="data-title"><h2 id="data-title">Your data, your choice</h2><p class="description">Download a copy of your data or permanently delete your account.</p>
-                <details><summary>Download your account data</summary><p class="text-sm leading-6 text-slate-600">Get a JSON file with your profile, vehicles, conversations, and alerts. Keep the downloaded file somewhere safe.</p><form action="/account/export" method="post">{{ csrf_field() }}{{ field('export-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}<button class="account-button account-outline" type="submit">Download my data</button></form></details>
-                <details><summary class="!text-red-700">Delete your account</summary><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-800">This permanently deletes your Sampark profile, registered vehicles, conversations, alerts, and activity. Your QR stickers will stop finding your vehicles. This cannot be undone.</div><form action="/account/delete" method="post">{{ csrf_field() }}{{ field('delete-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{{ field('delete-confirmation', 'Type DELETE to confirm', 'confirmation', autocomplete='off', maxlength=10) }}<button class="account-button account-danger" type="submit">Permanently delete account</button></form></details>
+                <details><summary>Download your account data</summary><p class="text-sm leading-6 text-slate-600">Get a JSON file with your profile, vehicles, conversations, and alerts. Keep the downloaded file somewhere safe.</p><form action="/account/export" method="post">{{ csrf_field() }}{% if not recent_auth %}{{ field('export-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}<button class="account-button account-outline" type="submit">Download my data</button></form></details>
+                <details><summary class="!text-red-700">Delete your account</summary><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-800">This permanently deletes your Connectra profile, registered vehicles, conversations, alerts, and activity. Your QR stickers will stop finding your vehicles. This cannot be undone.</div><form action="/account/delete" method="post">{{ csrf_field() }}{{ field('delete-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{{ field('delete-confirmation', 'Type DELETE to confirm', 'confirmation', autocomplete='off', maxlength=10) }}<button class="account-button account-danger" type="submit">Permanently delete account</button></form></details>
             </section>
         </div>
     </div>
 </section>
-<script>document.querySelectorAll('.account-card form:not([action="/account/export"])').forEach(form => form.addEventListener('submit', () => {const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Please wait…';}));</script>
+<script>document.querySelectorAll('.account-card form:not([action="/account/export"]):not([action="/account/email"])').forEach(form => form.addEventListener('submit', () => {const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Please wait…';}));</script>
 {% endblock %}

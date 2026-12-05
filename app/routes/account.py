@@ -1,4 +1,5 @@
 import secrets
+import re
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
@@ -12,7 +13,7 @@ from ..account_security import (
     PRIVATE_HEADERS, allow_attempt, check_form, form_token, password_error,
     public_base_url, token_digest, valid_email,
 )
-from ..auth import credential_tag, create_session_token, hash_password, require_login, verify_password
+from ..auth import clean_vehicle_number, credential_tag, create_session_token, hash_password, recently_authenticated, require_login, valid_vehicle_number, verify_password
 from ..database import get_db
 from ..email_service import owner_email_settings, send_account_link_email
 from ..models import (
@@ -24,6 +25,7 @@ from ..templates_engine import templates
 
 router = APIRouter()
 RESET_NOTICE = "If an account uses this email, a password reset link will arrive shortly. Check your spam folder too."
+RECOVERY_NOTICE = "If we found an account with a saved email address, we have sent a password recovery link there. Check the email inboxes you use for Connectra, including spam folders."
 
 
 def page(request, template, user=None, status_code=200, **context):
@@ -38,7 +40,7 @@ def page(request, template, user=None, status_code=200, **context):
 
 
 def settings_page(request, user, **context):
-    return page(request, "account.html", user, **context)
+    return page(request, "account.html", user, recent_auth=recently_authenticated(request, user), **context)
 
 
 def redirect_settings(message):
@@ -50,11 +52,13 @@ def session_cookie(response, request, user):
                         secure=request.url.scheme == "https", samesite="lax", max_age=30 * 86400)
 
 
-def sensitive_action(request, db, user, csrf, password):
+def sensitive_action(request, db, user, csrf, password, allow_recent=True):
     check_form(request, csrf, user)
     if not allow_attempt(db, f"account-sensitive:{user.id}", maximum=15):
         raise HTTPException(429, "Too many attempts. Please wait 15 minutes and try again.")
-    return verify_password(password, user.hashed_password)
+    if password:
+        return verify_password(password, user.hashed_password)
+    return allow_recent and recently_authenticated(request, user)
 
 
 def issue_link(request, db, user, purpose, email):
@@ -122,6 +126,48 @@ def forgot_password(request: Request, email: str = Form(..., max_length=120), cs
     return page(request, "password_recovery.html", state="sent", email=email, notice=RESET_NOTICE)
 
 
+@router.get("/forgot-email")
+def forgot_email_page(request: Request):
+    return page(request, "password_recovery.html", state="identify")
+
+
+@router.post("/forgot-email")
+def forgot_email(request: Request, identifier: str = Form(..., max_length=30), csrf: str = Form(...), db: Session = Depends(get_db)):
+    check_form(request, csrf)
+    identifier = identifier.strip()
+    phone = clean_phone_for_sms(identifier)
+    is_phone = bool(re.fullmatch(r"[+0-9 ()-]+", identifier)) and len(phone) == 10
+    is_plate = not is_phone and valid_vehicle_number(identifier)
+    if not is_phone and not is_plate:
+        return page(request, "password_recovery.html", state="identify", identifier=identifier,
+                    error="Enter a registered 10-digit mobile number or a valid vehicle plate.", status_code=400)
+    api_key, sender = owner_email_settings()
+    if not api_key or not sender:
+        return page(request, "password_recovery.html", state="identify", identifier=identifier,
+                    error="Account recovery is temporarily unavailable. Please try again later.", status_code=503)
+    try:
+        public_base_url(request)
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+        return page(request, "password_recovery.html", state="identify", identifier=identifier,
+                    error="Account recovery is temporarily unavailable. Please try again later.", status_code=503)
+    client_ip = request.client.host if request.client else "unknown"
+    if not allow_attempt(db, f"reset-ip:{client_ip}", maximum=10):
+        return page(request, "password_recovery.html", state="identify", identifier=identifier,
+                    error="Too many requests. Please wait 15 minutes before trying again.", status_code=429)
+    normalized = phone if is_phone else clean_vehicle_number(identifier)
+    if allow_attempt(db, "recovery-identifier:" + normalized, maximum=1, seconds=60):
+        if is_phone:
+            user = db.query(User).filter(User.phone == phone).first()
+        else:
+            user = db.query(User).join(Vehicle, Vehicle.user_id == User.id).filter(Vehicle.vehicle_number == normalized).first()
+        if user and user.email and allow_attempt(db, "reset-email:" + user.email, maximum=1, seconds=60):
+            issue_link(request, db, user, "reset", user.email)
+    # Never disclose an address or whether a number or plate belongs to an account.
+    return page(request, "password_recovery.html", state="identified", notice=RECOVERY_NOTICE)
+
+
 @router.get("/reset-password")
 def reset_password_page(request: Request, token: str = "", db: Session = Depends(get_db)):
     record, _ = find_link(db, token, "reset")
@@ -148,8 +194,9 @@ def reset_password(request: Request, token: str = Form(..., max_length=200), pas
         return page(request, "password_recovery.html", state="invalid", status_code=400)
     db.query(AccountLink).filter(AccountLink.user_id == user.id).update({AccountLink.used: True})
     db.commit()
-    response = page(request, "password_recovery.html", state="complete")
-    response.delete_cookie("sampark_token")
+    db.refresh(user)
+    response = page(request, "password_recovery.html", user=user, state="complete")
+    session_cookie(response, request, user)
     return response
 
 
@@ -160,12 +207,13 @@ def account_page(request: Request, user: User = Depends(require_login)):
 
 @router.post("/account/profile")
 def update_profile(request: Request, name: str = Form(..., max_length=100), phone: str = Form(..., max_length=30),
-                   current_password: str = Form(..., max_length=200), csrf: str = Form(...),
+                   current_password: str = Form("", max_length=200), csrf: str = Form(...),
                    user: User = Depends(require_login), db: Session = Depends(get_db)):
     values = {"name": name.strip(), "phone": clean_phone_for_sms(phone)}
     error = None
-    if not sensitive_action(request, db, user, csrf, current_password):
-        error = "Your current password is incorrect."
+    check_form(request, csrf, user)
+    if values["phone"] != user.phone and not sensitive_action(request, db, user, csrf, current_password):
+        error = "Confirm your current password to change your mobile number."
     elif not values["name"] or len(values["phone"]) != 10:
         error = "Enter your name and a valid 10-digit mobile number."
     if error:
@@ -179,15 +227,18 @@ def update_profile(request: Request, name: str = Form(..., max_length=100), phon
     except IntegrityError:
         db.rollback()
         return settings_page(request, user, profile=values, error="This mobile number is already used by another account.", status_code=400)
-    return redirect_settings("Profile updated. Vehicle contact numbers can be changed in My vehicles.")
+    response = redirect_settings("Profile updated. Vehicle contact numbers can be changed in My vehicles.")
+    if current_password and verify_password(current_password, user.hashed_password):
+        session_cookie(response, request, user)
+    return response
 
 
 @router.post("/account/password")
-def change_password(request: Request, current_password: str = Form(..., max_length=200), password: str = Form(..., max_length=200),
+def change_password(request: Request, current_password: str = Form("", max_length=200), password: str = Form(..., max_length=200),
                     confirmation: str = Form(..., max_length=200), csrf: str = Form(...),
                     user: User = Depends(require_login), db: Session = Depends(get_db)):
     valid = sensitive_action(request, db, user, csrf, current_password)
-    error = password_error(password, confirmation) if valid else "Your current password is incorrect."
+    error = password_error(password, confirmation) if valid else "Confirm your current password to continue."
     if not error and verify_password(password, user.hashed_password):
         error = "Choose a different password from your current password."
     if error:
@@ -201,12 +252,12 @@ def change_password(request: Request, current_password: str = Form(..., max_leng
 
 
 @router.post("/account/email")
-def change_email(request: Request, email: str = Form(..., max_length=120), current_password: str = Form(..., max_length=200),
+def change_email(request: Request, email: str = Form(..., max_length=120), current_password: str = Form("", max_length=200),
                  csrf: str = Form(...), user: User = Depends(require_login), db: Session = Depends(get_db)):
     email = email.strip().lower()
     error = None
     if not sensitive_action(request, db, user, csrf, current_password):
-        error = "Your current password is incorrect."
+        error = "Confirm your current password to continue."
     elif not valid_email(email):
         error = "Enter a valid email address."
     elif email == user.email:
@@ -219,7 +270,10 @@ def change_email(request: Request, email: str = Form(..., max_length=120), curre
         return settings_page(request, user, new_email=email, error="Wait a minute before requesting another verification email.", status_code=429)
     if not issue_link(request, db, user, "email", email):
         return settings_page(request, user, new_email=email, error="We couldn't send the verification email. Please try again later.", status_code=503)
-    return redirect_settings("Check your new email address for a confirmation link. Your current email stays active until you confirm.")
+    response = redirect_settings("Check your new email address for a confirmation link. Your current email stays active until you confirm.")
+    if current_password:
+        session_cookie(response, request, user)
+    return response
 
 
 @router.get("/account/confirm-email")
@@ -249,13 +303,16 @@ def confirm_email(request: Request, code: str = Form(..., max_length=200), csrf:
     except IntegrityError:
         db.rollback()
         return page(request, "email_action.html", state="invalid", email_change=True, status_code=400)
-    return page(request, "email_action.html", state="verified", email_change=True)
+    db.refresh(user)
+    response = page(request, "email_action.html", state="verified", email_change=True, signup_complete=True)
+    session_cookie(response, request, user)
+    return response
 
 
 @router.post("/account/sign-out-all")
 def sign_out_all(request: Request, current_password: str = Form(..., max_length=200), csrf: str = Form(...),
                  user: User = Depends(require_login), db: Session = Depends(get_db)):
-    if not sensitive_action(request, db, user, csrf, current_password):
+    if not sensitive_action(request, db, user, csrf, current_password, allow_recent=False):
         return settings_page(request, user, error="Your current password is incorrect.", status_code=400)
     # A fresh bcrypt salt changes the session fingerprint without changing the password.
     user.hashed_password = hash_password(current_password)
@@ -266,10 +323,10 @@ def sign_out_all(request: Request, current_password: str = Form(..., max_length=
 
 
 @router.post("/account/export")
-def export_account(request: Request, current_password: str = Form(..., max_length=200), csrf: str = Form(...),
+def export_account(request: Request, current_password: str = Form("", max_length=200), csrf: str = Form(...),
                    user: User = Depends(require_login), db: Session = Depends(get_db)):
     if not sensitive_action(request, db, user, csrf, current_password):
-        return settings_page(request, user, error="Your current password is incorrect.", status_code=400)
+        return settings_page(request, user, error="Confirm your current password to continue.", status_code=400)
     vehicles = db.query(Vehicle).filter(Vehicle.user_id == user.id).all()
     threads = db.query(VehicleChat).join(Vehicle).filter(or_(Vehicle.user_id == user.id, VehicleChat.visitor_id == user.id)).all()
     thread_ids = [thread.id for thread in threads]
@@ -284,13 +341,16 @@ def export_account(request: Request, current_password: str = Form(..., max_lengt
         "alerts_received": [serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]) for a in db.query(VehicleAlert).filter(VehicleAlert.vehicle_id.in_([v.id for v in vehicles]))],
         "search_activity": [serialize(s, ["vehicle_id", "created_at"]) for s in db.query(SearchLog).filter(SearchLog.searched_by_id == user.id)],
     }
-    return JSONResponse(data, headers={**PRIVATE_HEADERS, "Content-Disposition": 'attachment; filename="sampark-account.json"'})
+    response = JSONResponse(data, headers={**PRIVATE_HEADERS, "Content-Disposition": 'attachment; filename="connectra-account.json"'})
+    if current_password:
+        session_cookie(response, request, user)
+    return response
 
 
 @router.post("/account/delete")
 def delete_account(request: Request, current_password: str = Form(..., max_length=200), confirmation: str = Form(...),
                    csrf: str = Form(...), user: User = Depends(require_login), db: Session = Depends(get_db)):
-    if not sensitive_action(request, db, user, csrf, current_password) or confirmation != "DELETE":
+    if not sensitive_action(request, db, user, csrf, current_password, allow_recent=False) or confirmation != "DELETE":
         return settings_page(request, user, error="Enter your current password and type DELETE to confirm account deletion.", status_code=400)
     # Explicit ordering also works with PostgreSQL's enforced foreign keys.
     owned_ids = [v.id for v in db.query(Vehicle).filter(Vehicle.user_id == user.id)]
@@ -311,7 +371,7 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
     db.query(Vehicle).filter(Vehicle.id.in_(owned_ids)).delete(synchronize_session=False)
     db.query(User).filter(User.id == user.id).delete(synchronize_session=False)
     db.commit()
-    response = RedirectResponse("/login?success=Your+Sampark+account+has+been+deleted.", status_code=303, headers=PRIVATE_HEADERS)
+    response = RedirectResponse("/login?success=Your+Connectra+account+has+been+deleted.", status_code=303, headers=PRIVATE_HEADERS)
     for cookie in ("sampark_token", "sampark_pending_email", "sampark_account_form"):
         response.delete_cookie(cookie)
     return response

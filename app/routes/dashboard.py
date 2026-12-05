@@ -289,9 +289,11 @@ def toggle_vehicle_status(
     vehicle.is_active = not vehicle.is_active
     db.commit()
 
-    status_str = "activated" if vehicle.is_active else "paused (hidden from search)"
+    message = (f"{vehicle.vehicle_number} is visible. People can find it and contact you again."
+               if vehicle.is_active else
+               f"{vehicle.vehicle_number} is hidden. Searches and new messages are stopped until you make it visible again.")
     return responses.RedirectResponse(
-        url=f"/dashboard?success=Vehicle+{vehicle.vehicle_number}+{status_str}.",
+        url="/dashboard?" + urlencode({"success": message}),
         status_code=status.HTTP_303_SEE_OTHER
     )
 

@@ -56,14 +56,14 @@ def send_account_link_email(recipient: str, link: str, purpose: str, name: str =
         missing = ", ".join(setting for setting, value in (("BREVO_API_KEY", api_key), ("BREVO_FROM_EMAIL", sender)) if not value)
         logger.error("Account email not configured. Set %s in the hosting environment, then redeploy.", missing)
         return False
-    title = {"reset": "Reset your Sampark password", "email": "Confirm your new Sampark email", "verify": "Welcome to Sampark — verify your email"}[purpose]
+    title = {"reset": "Reset your Connectra password", "email": "Confirm your new Connectra email", "verify": "Welcome to Connectra — verify your email"}[purpose]
     html = templates.get_template("emails/account_link.html").render(link=link, purpose=purpose, name=name, title=title)
     try:
         response = httpx.post(
             "https://api.brevo.com/v3/smtp/email",
             headers={"api-key": api_key},
             json={
-                "sender": {"name": "Sampark", "email": sender},
+                "sender": {"name": "Connectra", "email": sender},
                 "to": [{"email": recipient}],
                 "subject": title,
                 "htmlContent": html,
@@ -91,10 +91,10 @@ def send_owner_message_email(recipient: str, plate: str, message: str, api_key: 
             "https://api.brevo.com/v3/smtp/email",
             headers={"api-key": api_key},
             json={
-                "sender": {"name": "Sampark", "email": sender},
+                "sender": {"name": "Connectra", "email": sender},
                 "to": [{"email": recipient}],
-                "subject": f"Sampark message about vehicle {plate}",
-                "textContent": f"A Sampark user sent this message about vehicle {plate}:\n\n{message}",
+                "subject": f"Connectra message about vehicle {plate}",
+                "textContent": f"A Connectra user sent this message about vehicle {plate}:\n\n{message}",
             },
             timeout=10,
         )

@@ -403,7 +403,7 @@ def api_send_alert(
 
     return {
         "success": True,
-        "message": f"🚨 Urgent alert successfully dispatched for vehicle {clean_v}! The owner has been notified on their Sampark dashboard.",
+        "message": f"🚨 Urgent alert successfully dispatched for vehicle {clean_v}! The owner has been notified on their Connectra dashboard.",
         "alert_id": alert.id,
         "email_status": email_status,
         "clean_wa_phone": format_whatsapp_phone(vehicle.contact_phone),

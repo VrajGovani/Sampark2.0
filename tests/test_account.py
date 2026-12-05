@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.auth import create_access_token, create_session_token, hash_password, verify_password
+from app.auth import credential_tag, create_access_token, create_session_token, hash_password, verify_password
 from app.database import Base, get_db
 from app.main import app
 from app.models import AccountLink, ChatMessage, OTPVerification, RegistrationLink, SearchLog, UnreadChat, User, Vehicle, VehicleAlert, VehicleChat
@@ -96,14 +96,63 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.client.post("/reset-password", data=data).status_code, 400)
         data["confirmation"] = "NewPassword123!"
         self.assertIn("back in control", self.client.post("/reset-password", data=data).text)
+        self.assertEqual(self.client.get('/account', follow_redirects=False).status_code, 200)
         with self.sessions() as db:
             self.assertTrue(verify_password("NewPassword123!", db.get(User, self.user_id).hashed_password))
             self.assertTrue(db.query(AccountLink).one().used)
-        self.client.cookies.set("sampark_token", self.old_session)
-        self.assertEqual(self.client.get("/account", follow_redirects=False).status_code, 303)
+        old_device = TestClient(app)
+        old_device.cookies.set("sampark_token", self.old_session)
+        self.assertEqual(old_device.get("/account", follow_redirects=False).status_code, 303)
+        old_device.close()
         self.assertEqual(self.client.post("/reset-password", data=data).status_code, 400)
         response = self.client.post("/login", data={"phone": "owner@example.com", "password": "NewPassword123!"}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
+
+    def test_forgot_email_by_phone_sends_to_saved_address(self):
+        self.client.cookies.clear()
+        csrf = self.csrf('/forgot-email')
+        response = self.client.post('/forgot-email', data={'identifier': '+91 98765 43210', 'csrf': csrf})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.sent[0][0], 'owner@example.com')
+        self.assertEqual(self.sent[0][2], 'reset')
+        self.assertNotIn('owner@example.com', response.text)
+        self.assertEqual(self.client.get('/reset-password?token=' + self.token()).status_code, 200)
+
+    def test_forgot_email_by_plate_uses_owner_account_email(self):
+        self.seed_activity()
+        with self.sessions() as db:
+            vehicle = db.query(Vehicle).filter(Vehicle.vehicle_number == 'DL01AB1234').one()
+            vehicle.contact_phone = '9000000099'
+            vehicle.is_active = False
+            db.commit()
+        csrf = self.csrf('/forgot-email')
+        response = self.client.post('/forgot-email', data={'identifier': 'dl-01 ab 1234', 'csrf': csrf})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.sent[0][0], 'owner@example.com')
+        self.assertNotIn('owner@example.com', response.text)
+        self.assertNotIn('9876543210', response.text)
+
+    def test_forgot_email_unknown_and_missing_email_do_not_disclose_accounts(self):
+        csrf = self.csrf('/forgot-email')
+        with self.sessions() as db:
+            db.get(User, self.user_id).email = None
+            db.commit()
+        for identifier in ('9000000099', 'GJ01AB9999', '9876543210'):
+            response = self.client.post('/forgot-email', data={'identifier': identifier, 'csrf': csrf})
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('If we found an account', response.text)
+        self.assertEqual(self.sent, [])
+
+    def test_forgot_email_validates_and_shares_email_cooldown(self):
+        self.seed_activity()
+        csrf = self.csrf('/forgot-email')
+        self.assertEqual(self.client.post('/forgot-email', data={'identifier': 'invalid', 'csrf': csrf}).status_code, 400)
+        self.assertEqual(self.client.post('/forgot-email', data={'identifier': '9876543210', 'csrf': 'wrong'}).status_code, 403)
+        for identifier in ('9876543210', 'DL01AB1234', '+91 9876543210'):
+            self.assertEqual(self.client.post('/forgot-email', data={'identifier': identifier, 'csrf': csrf}).status_code, 200)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.reset_request().status_code, 200)
+        self.assertEqual(len(self.sent), 1)
 
     def test_unknown_email_and_cooldown(self):
         known = self.reset_request()
@@ -166,8 +215,48 @@ class AccountTests(unittest.TestCase):
         self.assertIn("New email confirmed", response.text)
         with self.sessions() as db:
             self.assertEqual(db.get(User, self.user_id).email, "new@example.com")
-        self.assertEqual(self.client.get("/account", follow_redirects=False).status_code, 303)
+        self.assertEqual(self.client.get("/account", follow_redirects=False).status_code, 200)
+        self.assertEqual(self.client.get('/dashboard', follow_redirects=False).status_code, 200)
+        stale = TestClient(app)
+        stale.cookies.set('sampark_token', self.old_session)
+        self.assertEqual(stale.get('/account', follow_redirects=False).status_code, 303)
+        stale.close()
         self.assertEqual(self.client.post("/account/confirm-email", data={"csrf": csrf, "code": token}).status_code, 400)
+
+    def test_recent_sign_in_avoids_repeated_account_password_prompts(self):
+        response = self.client.get('/account')
+        self.assertNotIn('id="security-password"', response.text)
+        self.assertNotIn('id="email-password"', response.text)
+        csrf = self.field(response, 'csrf')
+        response = self.client.post('/account/password', data={'csrf': csrf, 'password': 'ChangedPass123!', 'confirmation': 'ChangedPass123!'}, follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(self.client.get('/account', follow_redirects=False).status_code, 200)
+
+    def test_old_session_reauthenticates_once_for_sensitive_changes(self):
+        import time
+        with self.sessions() as db:
+            user = db.get(User, self.user_id)
+            token = create_access_token({'user_id': user.id, 'credential_tag': credential_tag(user), 'auth_time': int(time.time()) - 901})
+        self.client.cookies.set('sampark_token', token)
+        response = self.client.get('/account')
+        self.assertIn('id="security-password"', response.text)
+        data = {'csrf': self.field(response, 'csrf'), 'password': 'ChangedPass123!', 'confirmation': 'ChangedPass123!'}
+        self.assertEqual(self.client.post('/account/password', data=data).status_code, 400)
+        data['current_password'] = 'OriginalPass123!'
+        self.assertEqual(self.client.post('/account/password', data=data, follow_redirects=False).status_code, 303)
+        self.assertNotIn('id="email-password"', self.client.get('/account').text)
+
+    def test_name_edit_does_not_require_password_or_extend_old_auth(self):
+        import time
+        with self.sessions() as db:
+            user = db.get(User, self.user_id)
+            token = create_access_token({'user_id': user.id, 'credential_tag': credential_tag(user), 'auth_time': int(time.time()) - 901})
+        self.client.cookies.set('sampark_token', token)
+        csrf = self.csrf()
+        response = self.client.post('/account/profile', data={'csrf': csrf, 'name': 'Updated', 'phone': '9876543210'}, follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        self.assertNotIn('sampark_token', response.cookies)
+        self.assertIn('id="security-password"', self.client.get('/account').text)
 
     def test_sign_out_everywhere(self):
         csrf = self.csrf()
@@ -225,29 +314,56 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(db.query(UnreadChat).count(), 0)
             self.assertEqual(db.query(VehicleAlert).count(), 0)
 
-    def test_signup_uses_branded_email_and_confirm_then_finish(self):
+    def test_signup_email_link_verifies_and_signs_in_directly(self):
         self.client.cookies.clear()
-        response = self.client.post("/register", data={"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "vehicle_number": "GJ01AB1234"}, follow_redirects=False)
+        response = self.client.post("/register", data={"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "confirm_password": "SignupPass123!", "vehicle_number": "GJ01AB1234"}, follow_redirects=False)
         self.assertEqual(response.status_code, 303, response.text[:200])
         finish_url = response.headers["location"]
         challenge = parse_qs(urlsplit(finish_url).query)["challenge"][0]
         self.assertEqual(self.sent[-1][2], "verify")
         token = self.token()
+        self.assertEqual(self.client.post("/verify-otp", data={"challenge": challenge}).status_code, 400)
         response = self.client.get("/auth/verify-email?token=" + token)
         self.assertEqual(response.status_code, 200)
-        self.assertIn('action="/auth/verify-email"', response.text)
-        self.assertEqual(self.client.post("/verify-otp", data={"challenge": challenge}).status_code, 400)
-        csrf = self.field(response, "csrf")
-        response = self.client.post("/auth/verify-email", data={"code": token, "csrf": csrf})
-        self.assertEqual(response.status_code, 200)
         self.assertIn("Email verified", response.text)
-        self.assertEqual(self.client.post("/auth/verify-email", data={"code": token, "csrf": csrf}).status_code, 400)
+        self.assertIn('href="/dashboard">Go to dashboard', response.text)
+        self.assertNotIn('Verify my email', response.text)
+        self.assertNotIn('Finish registration', response.text)
+        self.assertIn('sampark_token', response.cookies)
+        self.assertEqual(self.client.get('/dashboard').status_code, 200)
+        anonymous = TestClient(app)
+        replay = anonymous.get('/auth/verify-email?token=' + token)
+        self.assertEqual(replay.status_code, 400)
+        self.assertNotIn('sampark_token', replay.cookies)
+        anonymous.close()
         response = self.client.post("/verify-otp", data={"challenge": challenge}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(self.client.get("/account").status_code, 200)
         with self.sessions() as db:
             user = db.query(User).filter(User.email == "signup@example.com").one()
             self.assertEqual(db.query(Vehicle).filter(Vehicle.user_id == user.id).count(), 1)
+            self.assertTrue(db.query(RegistrationLink).one().used)
+            self.assertTrue(db.query(OTPVerification).one().is_used)
+
+    def test_signup_link_works_on_another_device_and_rejects_expired_links(self):
+        data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "confirm_password": "SignupPass123!"}
+        self.assertEqual(self.client.post('/register', data=data, follow_redirects=False).status_code, 303)
+        token = self.token()
+        other_device = TestClient(app)
+        response = other_device.get('/auth/verify-email?token=' + token)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(other_device.get('/account').status_code, 200)
+        other_device.close()
+        with self.sessions() as db:
+            record = OTPVerification(email='expired@example.com', phone='9000000002', name='Expired', hashed_password=hash_password('Password123!'), otp_code='pending', expires_at=datetime.utcnow() - timedelta(minutes=1))
+            db.add(record)
+            db.flush()
+            from app.account_security import token_digest
+            db.add(RegistrationLink(token_hash=token_digest('expired-token-long-enough'), registration_id=record.id, expires_at=record.expires_at))
+            db.commit()
+        self.assertEqual(self.client.get('/auth/verify-email?token=expired-token-long-enough').status_code, 400)
+        with self.sessions() as db:
+            self.assertIsNone(db.query(User).filter(User.email == 'expired@example.com').first())
 
     def test_email_provider_failure_has_safe_feedback(self):
         with patch("app.routes.account.send_account_link_email", return_value=False):
@@ -258,7 +374,7 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(db.query(AccountLink).count(), 0)
 
     def test_failed_signup_email_can_be_retried_without_stale_records(self):
-        data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!"}
+        data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "confirm_password": "SignupPass123!"}
         with patch("app.routes.auth.send_account_link_email", return_value=False):
             response = self.client.post("/register", data=data, follow_redirects=False)
         self.assertEqual(response.status_code, 503)
@@ -269,6 +385,20 @@ class AccountTests(unittest.TestCase):
             self.assertIsNone(db.query(User).filter(User.email == data["email"]).first())
         response = self.client.post("/register", data=data, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
+
+    def test_signup_requires_matching_password_confirmation(self):
+        data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!"}
+        for confirmation in (None, "DifferentPass123!"):
+            payload = dict(data)
+            if confirmation is not None:
+                payload["confirm_password"] = confirmation
+            response = self.client.post("/register", data=payload, follow_redirects=False)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("Passwords do not match", response.text)
+            self.assertNotIn("72 bytes", response.text)
+        self.assertEqual(self.sent, [])
+        with self.sessions() as db:
+            self.assertEqual(db.query(OTPVerification).count(), 0)
 
     def test_account_email_has_branded_html_and_escapes_names(self):
         from app.email_service import send_account_link_email

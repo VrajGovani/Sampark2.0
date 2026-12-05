@@ -15,7 +15,7 @@ def get_local_ip():
 if __name__ == "__main__":
     local_ip = get_local_ip()
     print("\n" + "=" * 60)
-    print("🚀 Sampark 2.0 Server is LIVE & Ready for Phone Testing!")
+    print("🚀 Connectra Server is LIVE & Ready for Phone Testing!")
     print(f"💻 On your PC browser:   http://localhost:8000")
     print(f"📱 On your MOBILE PHONE:  http://{local_ip}:8000")
     print("   👉 Make sure your phone is connected to the same Wi-Fi")

@@ -29,7 +29,7 @@ def send_vehicle_alert_whatsapp(
     full_intl_phone = "+91" + clean_phone if len(clean_phone) == 10 else ("+" + clean_phone if not clean_phone.startswith("+") else clean_phone)
 
     msg_lines = [
-        f"🚨 *URGENT SAMPARK ALERT*",
+        f"🚨 *URGENT CONNECTRA ALERT*",
         f"Vehicle: *{vehicle_number}*",
         f"Issue: *{reason}*"
     ]

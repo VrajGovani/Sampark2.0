@@ -1,2 +1,2 @@
-# Sampark App Package
+# Connectra App Package
 

@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 def test_connection():
     print("\n" + "=" * 60)
-    print("🔍 Testing Sampark Database Connection...")
+    print("🔍 Testing Connectra Database Connection...")
     print("=" * 60)
 
     # Sanitize URL for printing (mask password if PostgreSQL/Supabase)

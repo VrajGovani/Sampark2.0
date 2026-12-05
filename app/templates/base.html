@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Sampark - Vehicle Contact Lookup{% endblock %}</title>
+    <title>{% block title %}Connectra - Vehicle Contact Lookup{% endblock %}</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -90,13 +90,13 @@
     <header class="bg-white border-b border-slate-200">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <!-- Brand Logo -->
-            <a href="/" aria-label="Sampark home" class="flex items-center gap-2 group shrink-0">
+            <a href="/" aria-label="Connectra home" class="flex items-center gap-2 group shrink-0">
                 <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md group-hover:bg-indigo-700 transition">
                     <i data-lucide="car" class="w-5 h-5"></i>
                 </div>
                 <div>
                     <span class="text-xl font-black tracking-tight text-slate-900 group-hover:text-indigo-600 transition">
-                        Sampark<span class="text-indigo-600">.</span>
+                        Connectra<span class="text-indigo-600">.</span>
                     </span>
                 </div>
             </a>
@@ -161,7 +161,7 @@
     <!-- Footer -->
     <footer class="bg-white border-t border-slate-200 py-8 text-center text-sm text-slate-500 mt-16">
         <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <a href="/" class="font-bold text-slate-800">Sampark</a>
+            <a href="/" class="font-bold text-slate-800">Connectra</a>
             <span>Vehicle owner lookup and messaging</span>
         </div>
     </footer>
@@ -455,6 +455,7 @@
     </script>
     {% endif %}
 
+    {% include "partials/email_loading.html" %}
     <script>
         lucide.createIcons();
     </script>

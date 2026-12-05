@@ -6,7 +6,7 @@ from .routes import search, auth, chat, dashboard, account
 from .database import initialize_database
 
 app = FastAPI(
-    title="Sampark 2.0 - Vehicle Contact Directory",
+    title="Connectra - Vehicle Contact Directory",
     description="Connect with vehicle owners instantly via plate lookup",
     version="1.0.0"
 )
@@ -22,7 +22,7 @@ def on_startup():
 # Health check route for instant diagnostic
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "app": "Sampark 2.0", "message": "Service is healthy"}
+    return {"status": "ok", "app": "Connectra", "message": "Service is healthy"}
 
 # Exception handler for login redirects
 @app.exception_handler(HTTPException)

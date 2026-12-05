@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Owner Dashboard - Sampark{% endblock %}
+{% block title %}Owner Dashboard - Connectra{% endblock %}
 
 {% block content %}
 <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -221,11 +221,11 @@
                                 {% if v.is_active %}
                                     <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                                        Active
+                                        Visible to others
                                     </span>
                                 {% else %}
                                     <span class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
-                                        Paused (Hidden)
+                                        Hidden from others
                                     </span>
                                 {% endif %}
                             </div>
@@ -279,55 +279,30 @@
                             </div>
                         </form>
 
-                        <!-- Action Toolbar -->
-                        <div class="flex items-center flex-wrap justify-between gap-3 pt-2">
-                            <div class="flex items-center gap-2">
-                                <!-- QR Sticker Button -->
-                                <a
-                                    href="/sticker/{{ v.vehicle_number }}"
-                                    class="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5"
-                                    title="Print or view windshield QR sticker"
-                                >
-                                    <i data-lucide="qr-code" class="w-3.5 h-3.5 text-indigo-600"></i>
-                                    <span>Print QR Sticker</span>
-                                </a>
-
-                                <!-- Test Search Button -->
-                                <a
-                                    href="/search?q={{ v.vehicle_number }}"
-                                    class="text-xs font-semibold text-slate-600 hover:text-indigo-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition flex items-center gap-1.5"
-                                    title="See what someone sees when searching this vehicle"
-                                >
-                                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                                    <span>Preview Search</span>
-                                </a>
+                        <details class="group border-t border-slate-100 pt-2">
+                            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 hover:text-indigo-700 [&::-webkit-details-marker]:hidden">
+                                <span>More vehicle options<span class="sr-only"> for {{ v.vehicle_number }}</span></span>
+                                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
+                            </summary>
+                            <div class="mt-3 space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                                <section aria-labelledby="sticker-title-{{ v.id }}">
+                                    <h3 id="sticker-title-{{ v.id }}" class="text-sm font-bold text-slate-900">A sticker people can scan</h3>
+                                    <p class="mt-1 text-sm leading-6 text-slate-600">Print a QR code and place it on your vehicle. People can scan it to open your vehicle's contact page without typing the plate number.</p>
+                                    {% if not v.is_active %}<p class="mt-2 text-sm text-amber-800">Make this vehicle visible before sharing your sticker.</p>{% endif %}
+                                    <a href="/sticker/{{ v.vehicle_number }}" class="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"><i data-lucide="qr-code" class="h-4 w-4" aria-hidden="true"></i> View and print sticker</a>
+                                </section>
+                                <section class="border-t border-slate-200 pt-4" aria-labelledby="visibility-title-{{ v.id }}">
+                                    <h3 id="visibility-title-{{ v.id }}" class="text-sm font-bold text-slate-900">Who can find this vehicle?</h3>
+                                    <p id="visibility-help-{{ v.id }}" class="mt-1 text-sm leading-6 text-slate-600">{% if v.is_active %}People can find this vehicle and contact you through Connectra. Hide it to stop searches and new messages. Existing conversations stay readable.{% else %}This vehicle is hidden from searches and cannot receive new messages. Make it visible so people can contact you again.{% endif %}</p>
+                                    <form action="/dashboard/vehicle/toggle/{{ v.id }}" method="POST" class="mt-3"><button type="submit" aria-describedby="visibility-help-{{ v.id }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"><i data-lucide="{{ 'eye-off' if v.is_active else 'eye' }}" class="h-4 w-4" aria-hidden="true"></i>{{ 'Hide this vehicle' if v.is_active else 'Make vehicle visible' }}</button></form>
+                                </section>
+                                <section class="border-t border-slate-200 pt-4" aria-labelledby="remove-title-{{ v.id }}">
+                                    <h3 id="remove-title-{{ v.id }}" class="text-sm font-bold text-slate-900">Remove from your account</h3>
+                                    <p id="remove-help-{{ v.id }}" class="mt-1 text-sm leading-6 text-slate-600">Permanently removes this vehicle, its conversations, and alerts. If you only want to stop people contacting you, hide it instead.</p>
+                                    <form action="/dashboard/vehicle/delete/{{ v.id }}" method="POST" class="mt-3" onsubmit="return confirm('Remove {{ v.vehicle_number }} and its conversations and alerts? This cannot be undone.');"><button type="submit" aria-describedby="remove-help-{{ v.id }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"><i data-lucide="trash-2" class="h-4 w-4" aria-hidden="true"></i> Remove vehicle</button></form>
+                                </section>
                             </div>
-
-                            <div class="flex items-center gap-2">
-                                <!-- Pause / Activate Toggle -->
-                                <form action="/dashboard/vehicle/toggle/{{ v.id }}" method="POST">
-                                    <button
-                                        type="submit"
-                                        class="text-xs font-semibold {% if v.is_active %}text-amber-700 bg-amber-50 hover:bg-amber-100{% else %}text-emerald-700 bg-emerald-50 hover:bg-emerald-100{% endif %} px-3 py-1.5 rounded-xl transition flex items-center gap-1"
-                                    >
-                                        <i data-lucide="{% if v.is_active %}pause{% else %}play{% endif %}" class="w-3 h-3"></i>
-                                        <span>{% if v.is_active %}Pause Lookup{% else %}Resume Lookup{% endif %}</span>
-                                    </button>
-                                </form>
-
-                                <!-- Delete Button -->
-                                <form action="/dashboard/vehicle/delete/{{ v.id }}" method="POST" onsubmit="return confirm('Are you sure you want to remove vehicle {{ v.vehicle_number }}?');">
-                                    <button
-                                        type="submit"
-                                        class="text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-xl transition flex items-center gap-1"
-                                        title="Remove this vehicle"
-                                    >
-                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                                        <span>Delete</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
+                        </details>
                     </div>
                     {% endfor %}
                 </div>

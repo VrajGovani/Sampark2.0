@@ -37,12 +37,12 @@ from ..templates_engine import templates
 router = APIRouter()
 
 
-def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200, action="/auth/email-action"):
+def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200, action="/auth/email-action", signup_complete=False):
     csrf, nonce = form_token(request)
     response = templates.TemplateResponse(
         request=request,
         name="email_action.html",
-        context={"state": state, "code": code, "csrf": csrf, "action": action},
+        context={"state": state, "code": code, "csrf": csrf, "action": action, "signup_complete": signup_complete},
         status_code=status_code,
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
@@ -83,13 +83,16 @@ def registration_link_record(db, token):
 
 @router.get("/auth/verify-email", include_in_schema=False)
 def verify_registration_email(request: Request, token: str = "", db: Session = Depends(get_db)):
-    link, _ = registration_link_record(db, token)
-    return email_action_page(request, "confirm" if link else "invalid", token if link else "", 200 if link else 400, action="/auth/verify-email")
+    return complete_registration_link(request, token, db)
 
 
 @router.post("/auth/verify-email", include_in_schema=False)
 def confirm_registration_email(request: Request, code: str = Form(..., max_length=200), csrf: str = Form(...), db: Session = Depends(get_db)):
     check_form(request, csrf)
+    return complete_registration_link(request, code, db)
+
+
+def complete_registration_link(request, code, db):
     link, record = registration_link_record(db, code)
     if not link:
         return email_action_page(request, "invalid", status_code=400)
@@ -97,9 +100,31 @@ def confirm_registration_email(request: Request, code: str = Form(..., max_lengt
     if not consumed:
         db.rollback()
         return email_action_page(request, "invalid", status_code=400)
-    record.otp_code = "verified"
-    db.commit()
-    return email_action_page(request, "verified")
+    consumed_registration = db.query(OTPVerification).filter(
+        OTPVerification.id == record.id, OTPVerification.is_used.is_(False),
+        OTPVerification.expires_at > datetime.utcnow(),
+    ).update({OTPVerification.is_used: True, OTPVerification.otp_code: "verified"}, synchronize_session=False)
+    if not consumed_registration:
+        db.rollback()
+        return email_action_page(request, "invalid", status_code=400)
+    user = User(name=record.name, phone=record.phone, email=record.email,
+                hashed_password=record.hashed_password, is_phone_verified=False)
+    db.add(user)
+    try:
+        db.flush()
+        if record.vehicle_number:
+            db.add(Vehicle(user_id=user.id, vehicle_number=record.vehicle_number,
+                           contact_phone=record.phone, notes="Default registration"))
+        token = create_session_token(user)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return email_action_page(request, "invalid", status_code=400)
+    response = email_action_page(request, "verified", signup_complete=True)
+    response.set_cookie("sampark_token", token, httponly=True, secure=request.url.scheme == "https",
+                        max_age=30 * 86400, samesite="lax")
+    response.delete_cookie(FIREBASE_TOKEN_COOKIE)
+    return response
 
 def is_safe_redirect(url: Optional[str]) -> bool:
     """Ensure redirect URL starts with / and not // to prevent open redirect vulnerabilities."""
@@ -239,6 +264,7 @@ def register_submit(
     phone: str = Form(...),
     password: str = Form(...),
     email: str = Form(...),
+    confirm_password: str = Form("", max_length=200),
     vehicle_number: Optional[str] = Form(None),
     next: Optional[str] = Form(None),
     db: Session = Depends(get_db),
@@ -254,8 +280,12 @@ def register_submit(
         error = PLATE_HELP
     elif len(email) > 120 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         error = "Enter a valid email address."
-    elif len(password) < 8 or len(password.encode("utf-8")) > 72:
-        error = "Enter a password with at least eight characters and at most 72 bytes."
+    elif password != confirm_password:
+        error = "Passwords do not match. Please enter the same password in both fields."
+    elif len(password) < 8:
+        error = "Use a password with at least 8 characters."
+    elif len(password.encode("utf-8")) > 72:
+        error = "This password is too long. Please choose a shorter one."
     elif db.query(User).filter((User.phone == phone) | (User.email == email)).first():
         error = "An account already uses this email or mobile number. Please sign in."
     elif vehicle and db.query(Vehicle).filter(Vehicle.vehicle_number == vehicle).first():
@@ -368,6 +398,8 @@ def verify_otp_page(
     next: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
+    if get_current_user(request, db):
+        return responses.RedirectResponse(url="/dashboard", status_code=303)
     record = pending_email_registration(request, db, challenge)
     if not record:
         return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)
@@ -381,6 +413,8 @@ def verify_otp_submit(
     next: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
+    if get_current_user(request, db):
+        return responses.RedirectResponse(url="/dashboard", status_code=303)
     record = pending_email_registration(request, db, challenge)
     if not record:
         return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)

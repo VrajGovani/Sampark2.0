@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Verify Your Account - Sampark{% endblock %}
+{% block title %}Verify Your Account - Connectra{% endblock %}
 
 {% block content %}
 <div class="py-12 md:py-20 flex items-center justify-center px-4">
@@ -13,7 +13,7 @@
 
         <h1 class="text-3xl font-bold tracking-tight text-slate-900">Check your inbox</h1>
         <p class="text-sm leading-6 text-slate-600 mt-3 break-words">
-            Open the verification link sent to <strong>{{ masked_email }}</strong>. After confirming your email, return to this tab to finish signing up.</p>
+            Open the verification link sent to <strong>{{ masked_email }}</strong>. Opening the link will verify your email, create your account, and sign you in automatically.</p>
 
         <!-- OTP Verification Form -->
         <form action="/verify-otp" method="POST" class="mt-6 space-y-4 text-left">
@@ -25,7 +25,7 @@
                 class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 mt-4 text-base"
             >
                 <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                <span>Finish registration</span>
+                <span>Continue to account</span>
             </button>
         </form>
 

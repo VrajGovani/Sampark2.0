@@ -1,6 +1,6 @@
-# Sampark 2.0 - Vehicle Contact Directory 🚗📞
+# Connectra - Vehicle Contact Directory 🚗📞
 
-A Python & FastAPI application inspired by [sampark.me/search](https://sampark.me/search). It allows vehicle owners to register their vehicle plate numbers along with their contact phone numbers. Anyone can search any vehicle plate without logging in to reach the owner directly (useful for blocked parking, emergencies, flat tires, or open windows).
+A Python & FastAPI application. It allows vehicle owners to register their vehicle plate numbers along with their contact phone numbers. Anyone can search any vehicle plate without logging in to reach the owner directly (useful for blocked parking, emergencies, flat tires, or open windows).
 
 ---
 
@@ -58,11 +58,11 @@ A Python & FastAPI application inspired by [sampark.me/search](https://sampark.m
 
 ### Email a vehicle owner
 
-Signed-in users can use **Email owner** on another vehicle's search result when the owner has an email address on file. Sampark sends the message through Brevo and keeps the recipient address on the server.
+Signed-in users can use **Email owner** on another vehicle's search result when the owner has an email address on file. Connectra sends the message through Brevo and keeps the recipient address on the server.
 
 1. Verify a sender email in Brevo under **Settings → Senders, Domains, IPs → Senders**.
 2. Create a Brevo API key and set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in your local `.env` or your Render service's environment.
-3. Restart or redeploy Sampark to apply the settings.
+3. Restart or redeploy Connectra to apply the settings.
 
 ### Deploy on Vercel
 
@@ -73,7 +73,7 @@ Set these environment variables in the Vercel project before deploying:
 | Variable | Value |
 | --- | --- |
 | `DATABASE_URL` | The PostgreSQL connection URL used by the existing deployment if you want to retain its accounts and vehicles |
-| `SECRET_KEY` | A strong secret for signing Sampark sessions |
+| `SECRET_KEY` | A strong secret for signing Connectra sessions |
 | `APP_BASE_URL` | The public HTTPS origin for account email links |
 | `BREVO_API_KEY` | The credential used to send account and vehicle owner emails |
 | `BREVO_FROM_EMAIL` | The active sender address configured in Brevo |
@@ -81,18 +81,20 @@ Set these environment variables in the Vercel project before deploying:
 
 ### Branded email verification
 
-New signup verification, password recovery, and email change messages use the responsive HTML template in `app/templates/emails/account_link.html` and the verified Brevo sender. Each link expires after 30 minutes, is stored only as a hash, and requires an explicit confirmation or password submission. Opening a link does not consume it, so mail security scanners do not accidentally verify accounts.
+New signup verification, password recovery, and email change messages use the responsive HTML template in `app/templates/emails/account_link.html` and the verified Brevo sender. Each link expires after 30 minutes and is stored only as a hash. Opening a signup verification link verifies the email, creates the account and optional vehicle, and signs the user in on that browser. The success page links directly to the dashboard. Signup links are single-use; automated mail link scanners can consume them. Password reset and email-change links still require a form submission.
 
 Set `APP_BASE_URL` to the deployed site's HTTPS origin (for example `https://connectra-seven.vercel.app`). Localhost links work automatically during local development. The app never uses an arbitrary request host to generate production links. Previously issued Firebase verification links continue to work at `/auth/email-action` when `FIREBASE_API_KEY` is configured.
 
 ### Account settings and password recovery
 
 - Select **Forgot password?** on the sign-in page, or visit `/forgot-password`.
+- Select **Forgot email?**, or visit `/forgot-email`, to send a password recovery link to the account's saved email using a registered mobile number or vehicle plate. The page never reveals the saved address or confirms whether an account exists. This requires access to the saved inbox and shares the password-reset email cooldown.
 - Select **Account** in the navigation to update your name or mobile number, confirm a new email address, change your password, sign out everywhere, download account data, or delete your account.
 - Changing a phone number does not change existing vehicle contact numbers; manage those under **My vehicles**.
 - Password and verified email changes invalidate older sessions. Sessions created before this update must sign in once again.
+- Signup verification, successful password recovery, and confirmed email changes issue a fresh session and link directly to the dashboard. Account settings reuse authentication for 15 minutes after signing in or confirming a password. Name-only edits need no password; older sessions must confirm a password for sensitive edits. Account deletion and signing out everywhere still require explicit password confirmation.
 - New tables (`account_links`, `account_rate_limits`, and `registration_links`) are created by the existing startup database initialization. No existing columns or records are removed.
-- Account deletion removes local Sampark records and related conversations. Previously created Firebase verification identities and provider delivery logs follow those providers' separate retention settings.
+- Account deletion removes local Connectra records and related conversations. Previously created Firebase verification identities and provider delivery logs follow those providers' separate retention settings.
 - Run account integration checks with `python -m unittest discover -s tests -v`. Tests use an isolated in-memory database and mocked email delivery.
 
 After deployment, verify `/health`, sign-in, registration, recovery, and owner email. If Brevo restricts API access by IP, configure it for the deployment's outgoing network.

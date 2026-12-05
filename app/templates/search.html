@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Search Vehicle Owner - Sampark{% endblock %}
+{% block title %}Search Vehicle Owner - Connectra{% endblock %}
 
 {% block content %}
 <section class="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10 lg:px-8" aria-labelledby="lookup-heading">
@@ -94,7 +94,7 @@
                             <textarea id="owner-email-message" name="message" required maxlength="500" rows="3"
                                 aria-describedby="owner-email-help"
                                 class="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"></textarea>
-                            <p id="owner-email-help" class="text-xs text-slate-600">Up to 500 characters. Sampark keeps the owner's email address private.</p>
+                            <p id="owner-email-help" class="text-xs text-slate-600">Up to 500 characters. Connectra keeps the owner's email address private.</p>
                             <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
                                 Send email
                             </button>
@@ -332,11 +332,10 @@ async function submitUrgentAlert(event) {
 
     const form = document.getElementById('urgentAlertForm');
     const btn = document.getElementById('btnSubmitAlert');
-    const btnText = document.getElementById('btnSubmitAlertText');
     const statusBox = document.getElementById('alertStatusBox');
 
-    btn.disabled = true;
-    btnText.textContent = "Sending alert…";
+    if (btn.disabled) return;
+    ConnectraSending.start(form, {title: 'Sending your vehicle alert', note: 'Saving your alert and contacting the owner. This may take a few seconds.'});
 
     try {
         const formData = new FormData(form);
@@ -345,7 +344,7 @@ async function submitUrgentAlert(event) {
             body: formData
         });
         if (!resp.headers.get("content-type")?.includes("application/json")) {
-            throw new Error("Sampark couldn't confirm the alert. Check before sending it again.");
+            throw new Error("Connectra couldn't confirm the alert. Check before sending it again.");
         }
         const data = await resp.json();
 
@@ -363,7 +362,7 @@ async function submitUrgentAlert(event) {
                     </div>
                     <div>
                         <span class="font-extrabold text-sm block text-indigo-950">Alert sent</span>
-                        <span class="text-xs text-slate-600">Your alert is available on the owner's Sampark dashboard.</span>
+                        <span class="text-xs text-slate-600">Your alert is available on the owner's Connectra dashboard.</span>
                         <p data-email-status role="status" class="mt-1 text-xs font-semibold"></p>
                     </div>
                 </div>
@@ -381,7 +380,7 @@ async function submitUrgentAlert(event) {
                 no_address: "Email not sent. The owner has no email address on file.",
                 unavailable: "Email not sent. Email delivery is temporarily unavailable.",
                 ip_blocked: "Email not sent. The email provider blocked this deployment's network.",
-                provider_authorization: "Email not sent. The email provider rejected Sampark's credentials or sender.",
+                provider_authorization: "Email not sent. The email provider rejected Connectra's credentials or sender.",
                 rate_limited: "Email not sent. The email limit was reached for this minute.",
                 failed: "Email not sent. The email provider did not accept the message."
             };
@@ -409,10 +408,10 @@ async function submitUrgentAlert(event) {
         closeAlertModal();
         statusBox.classList.remove('hidden');
         statusBox.className = "mt-4 p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs";
-        statusBox.textContent = "Sampark couldn't confirm the alert. Check before sending it again.";
+        statusBox.textContent = "Connectra couldn't confirm the alert. Check before sending it again.";
     } finally {
+        ConnectraSending.stop(form);
         btn.disabled = false;
-        btnText.textContent = "Send alert";
         if (window.lucide) lucide.createIcons();
     }
 }

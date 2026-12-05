@@ -94,8 +94,10 @@ def valid_email(email):
 
 
 def password_error(password, confirmation):
-    if len(password) < 8 or len(password.encode("utf-8")) > 72:
-        return "Use at least 8 characters and at most 72 bytes for your new password."
+    if len(password) < 8:
+        return "Use at least 8 characters for your new password."
+    if len(password.encode("utf-8")) > 72:
+        return "This password is too long. Please choose a shorter one."
     if password != confirmation:
         return "The passwords do not match. Enter the same password in both fields."
     return None

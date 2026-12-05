@@ -2,6 +2,7 @@ import re
 import os
 import hashlib
 import hmac
+import time
 from datetime import datetime, timedelta
 from typing import Optional
 import jwt
@@ -65,7 +66,21 @@ def credential_tag(user: User) -> str:
 
 
 def create_session_token(user: User) -> str:
-    return create_access_token({"user_id": user.id, "credential_tag": credential_tag(user)})
+    return create_access_token({"user_id": user.id, "credential_tag": credential_tag(user), "auth_time": int(time.time())})
+
+
+def recently_authenticated(request: Request, user: User) -> bool:
+    token = request.cookies.get("sampark_token", "")
+    if not token and request.headers.get("Authorization", "").startswith("Bearer "):
+        token = request.headers["Authorization"][7:]
+    try:
+        claims = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        authenticated_at = claims.get("auth_time")
+        return (claims.get("user_id") == user.id
+                and hmac.compare_digest(claims.get("credential_tag", ""), credential_tag(user))
+                and type(authenticated_at) is int and 0 <= time.time() - authenticated_at <= 900)
+    except (jwt.InvalidTokenError, TypeError):
+        return False
 
 def get_current_user(request: Request, db: Session = Depends(get_db)) -> Optional[User]:
     """
