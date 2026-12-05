@@ -257,6 +257,19 @@ class AccountTests(unittest.TestCase):
         with self.sessions() as db:
             self.assertEqual(db.query(AccountLink).count(), 0)
 
+    def test_failed_signup_email_can_be_retried_without_stale_records(self):
+        data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!"}
+        with patch("app.routes.auth.send_account_link_email", return_value=False):
+            response = self.client.post("/register", data=data, follow_redirects=False)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("couldn&#39;t send", response.text)
+        with self.sessions() as db:
+            self.assertEqual(db.query(RegistrationLink).count(), 0)
+            self.assertEqual(db.query(OTPVerification).count(), 0)
+            self.assertIsNone(db.query(User).filter(User.email == data["email"]).first())
+        response = self.client.post("/register", data=data, follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+
     def test_account_email_has_branded_html_and_escapes_names(self):
         from app.email_service import send_account_link_email
         with patch("app.email_service.httpx.post") as post:

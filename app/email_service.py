@@ -11,9 +11,50 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 logger = logging.getLogger(__name__)
 
 
+def email_setting(name: str) -> str:
+    """Accept plain environment values and accidentally pasted enclosing quotes."""
+    value = os.getenv(name, "").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        value = value[1:-1].strip()
+    return value
+
+
+def log_account_email_failure(response) -> None:
+    """Log actionable categories without exposing provider payloads or addresses."""
+    try:
+        detail = response.json()
+    except ValueError:
+        detail = {}
+    message = str(detail.get("message", "")).lower() if isinstance(detail, dict) else ""
+    if any(term in message for term in ("ip address", "unrecognised ip", "unrecognized ip", "whitelist")):
+        reason = "ip_blocked"
+        action = "Authorize the deployment's outgoing IP in Brevo."
+    elif response.status_code == 401:
+        reason = "invalid_api_key"
+        action = "Set BREVO_API_KEY to a valid full Brevo API key in the hosting environment, then redeploy."
+    elif "sender" in message:
+        reason = "sender_rejected"
+        action = "Set BREVO_FROM_EMAIL to an active verified sender and check its domain authentication in Brevo."
+    elif any(term in message for term in ("quota", "credit", "daily limit")):
+        reason = "quota_exceeded"
+        action = "Check the Brevo account's available email credits and sending limits."
+    elif response.status_code == 429:
+        reason = "rate_limited"
+        action = "Brevo is throttling requests. Wait before trying again."
+    elif response.status_code == 403:
+        reason = "sending_not_authorized"
+        action = "Check API key permissions and transactional sending activation in Brevo."
+    else:
+        reason = "provider_error"
+        action = "Check Brevo service status and transactional email settings."
+    logger.error("Account email failed [brevo:%s, HTTP %s]. %s", reason, response.status_code, action)
+
+
 def send_account_link_email(recipient: str, link: str, purpose: str, name: str = "") -> bool:
     api_key, sender = owner_email_settings()
     if not api_key or not sender:
+        missing = ", ".join(setting for setting, value in (("BREVO_API_KEY", api_key), ("BREVO_FROM_EMAIL", sender)) if not value)
+        logger.error("Account email not configured. Set %s in the hosting environment, then redeploy.", missing)
         return False
     title = {"reset": "Reset your Sampark password", "email": "Confirm your new Sampark email", "verify": "Welcome to Sampark — verify your email"}[purpose]
     html = templates.get_template("emails/account_link.html").render(link=link, purpose=purpose, name=name, title=title)
@@ -32,16 +73,16 @@ def send_account_link_email(recipient: str, link: str, purpose: str, name: str =
             },
             timeout=10,
         )
-    except httpx.HTTPError:
-        logger.warning("Account email could not reach the email provider.")
+    except httpx.HTTPError as error:
+        logger.error("Account email could not reach Brevo (%s). Check deployment network connectivity.", type(error).__name__)
         return False
     if not response.is_success:
-        logger.warning("Account email rejected by provider (HTTP %s).", response.status_code)
+        log_account_email_failure(response)
     return response.is_success
 
 
 def owner_email_settings() -> tuple[str, str]:
-    return os.getenv("BREVO_API_KEY", "").strip(), os.getenv("BREVO_FROM_EMAIL", "").strip()
+    return email_setting("BREVO_API_KEY"), email_setting("BREVO_FROM_EMAIL")
 
 
 def send_owner_message_email(recipient: str, plate: str, message: str, api_key: str, sender: str) -> str:

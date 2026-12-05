@@ -21,11 +21,21 @@ def token_digest(token):
 
 def public_base_url(request):
     configured = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+    hosted = os.getenv("VERCEL") == "1" or os.getenv("RENDER") == "true"
+    if not configured and os.getenv("VERCEL") == "1":
+        # These values come from the deployment environment, never request headers.
+        production = os.getenv("VERCEL_PROJECT_PRODUCTION_URL", "").strip()
+        deployment = os.getenv("VERCEL_URL", "").strip()
+        domain = (deployment or production) if os.getenv("VERCEL_ENV") == "preview" else (production or deployment)
+        if domain:
+            configured = "https://" + domain
+    if not configured and os.getenv("RENDER") == "true":
+        configured = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
     if not configured and request.url.hostname in {"localhost", "127.0.0.1", "testserver"}:
         configured = str(request.base_url).rstrip("/")
     parsed = urlsplit(configured)
     local = parsed.hostname in {"localhost", "127.0.0.1", "testserver"}
-    if (parsed.scheme != "https" and not (local and parsed.scheme == "http")) or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path:
+    if (hosted and local) or (parsed.scheme != "https" and not (local and parsed.scheme == "http")) or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path:
         raise HTTPException(503, "Account email is unavailable. Please contact support.")
     return configured
 

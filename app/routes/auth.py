@@ -5,7 +5,7 @@ import jwt
 from urllib.parse import urlencode
 from datetime import datetime, timedelta
 from typing import Optional
-from fastapi import APIRouter, Request, Depends, Form, Query, responses, status
+from fastapi import APIRouter, HTTPException, Request, Depends, Form, Query, responses, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -191,10 +191,15 @@ FIREBASE_TOKEN_COOKIE = "sampark_pending_email"
 def send_registration_email(request, db, record):
     token = secrets.token_urlsafe(32)
     link = public_base_url(request) + "/auth/verify-email?" + urlencode({"token": token})
-    db.add(RegistrationLink(token_hash=token_digest(token), registration_id=record.id,
-                            expires_at=min(record.expires_at, datetime.utcnow() + timedelta(minutes=30))))
+    verification_link = RegistrationLink(token_hash=token_digest(token), registration_id=record.id,
+                            expires_at=min(record.expires_at, datetime.utcnow() + timedelta(minutes=30)))
+    db.add(verification_link)
     db.commit()
-    return send_account_link_email(record.email, link, "verify", record.name)
+    if send_account_link_email(record.email, link, "verify", record.name):
+        return True
+    db.delete(verification_link)
+    db.commit()
+    return False
 
 
 def registration_page(request, vehicle="", next_url="", name="", phone="", email="", error=None, status_code=200):
@@ -272,7 +277,13 @@ def register_submit(
             "A code was requested recently. Wait a minute before trying again.", 429,
         )
 
-    public_base_url(request)
+    try:
+        public_base_url(request)
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+        return registration_page(request, vehicle, next or "", name, phone, email,
+                                 "Verification email is temporarily unavailable. Please try again later.", 503)
     client_ip = request.client.host if request.client else "unknown"
     if not allow_attempt(db, f"registration:{client_ip}", maximum=10):
         return registration_page(request, vehicle, next or "", name, phone, email, "Too many requests. Try again in 15 minutes.", 429)
@@ -292,6 +303,8 @@ def register_submit(
     db.add(record)
     db.flush()
     if not send_registration_email(request, db, record):
+        db.delete(record)
+        db.commit()
         return registration_page(request, vehicle, next or "", name, phone, email,
                                  "We couldn't send your verification email. Please try again later.", 503)
     challenge = create_access_token(
