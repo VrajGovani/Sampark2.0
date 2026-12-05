@@ -49,5 +49,5 @@
         </div>
     </div>
 </section>
-<script>document.querySelectorAll('.account-card form:not([action="/account/export"]):not([action="/account/email"])').forEach(form => form.addEventListener('submit', () => {const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Please wait…';}));</script>
+<script>document.querySelectorAll('.account-card form:not([action="/account/export"]):not([action="/account/email"])').forEach(form => form.addEventListener('submit', () => {if (window.ConnectraSending?.handles(form)) return; const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Please wait…';}));</script>
 {% endblock %}

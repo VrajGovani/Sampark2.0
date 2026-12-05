@@ -36,6 +36,7 @@
         </section>
     </main>
     <p class="footer">Secure links. Private connections.<br>Connectra will never ask you to share your password or verification link.</p>
-    <script>document.querySelector('form')?.addEventListener('submit', function () { const button = this.querySelector('button'); button.disabled = true; button.textContent = 'Verifying…'; }); if (window.history.replaceState) window.history.replaceState(null, '', window.location.pathname);</script>
+    {% include 'partials/email_loading.html' %}
+    <script>if (window.history.replaceState) window.history.replaceState(null, '', window.location.pathname);</script>
 </body>
 </html>

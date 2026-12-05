@@ -335,7 +335,7 @@ async function submitUrgentAlert(event) {
     const statusBox = document.getElementById('alertStatusBox');
 
     if (btn.disabled) return;
-    ConnectraSending.start(form, {title: 'Sending your vehicle alert', note: 'Saving your alert and contacting the owner. This may take a few seconds.'});
+    if (!ConnectraSending.start(form, {title: 'Sending your vehicle alert', note: 'Saving your alert and contacting the owner. This may take a few seconds.'})) return;
 
     try {
         const formData = new FormData(form);
