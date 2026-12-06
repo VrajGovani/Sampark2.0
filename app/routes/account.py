@@ -18,7 +18,7 @@ from ..database import get_db
 from ..email_service import owner_email_settings, send_account_link_email
 from ..models import (
     AccountLink, ChatMessage, OTPVerification, OwnerEmailAttempt, RegistrationLink,
-    SearchLog, UnreadChat, User, Vehicle, VehicleAlert, VehicleChat,
+    SearchLog, UnreadChat, User, Vehicle, VehicleAlert, VehicleChat, PushSubscription,
 )
 from ..sms import clean_phone_for_sms
 from ..templates_engine import templates
@@ -368,6 +368,7 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
     db.query(RegistrationLink).filter(RegistrationLink.registration_id.in_(pending_ids)).delete(synchronize_session=False)
     db.query(OTPVerification).filter(OTPVerification.id.in_(pending_ids)).delete(synchronize_session=False)
     db.query(AccountLink).filter(AccountLink.user_id == user.id).delete(synchronize_session=False)
+    db.query(PushSubscription).filter(PushSubscription.user_id == user.id).delete(synchronize_session=False)
     db.query(Vehicle).filter(Vehicle.id.in_(owned_ids)).delete(synchronize_session=False)
     db.query(User).filter(User.id == user.id).delete(synchronize_session=False)
     db.commit()

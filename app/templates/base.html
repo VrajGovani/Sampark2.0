@@ -3,6 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#14213b">
+    <link rel="apple-touch-icon" href="/static/pwa/icon-192.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Connectra">
     <title>{% block title %}Connectra - Vehicle Contact Lookup{% endblock %}</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -34,6 +39,7 @@
             --app-ink: #14213b;
         }
         body.app-shell { background: var(--app-surface); }
+        [data-install-connectra][hidden], #enable-notifications[hidden], #disable-notifications[hidden] { display: none !important; }
         .app-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
         .app-nav-link { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .75rem; border-radius: .75rem; color: #475569; font-size: .875rem; font-weight: 650; white-space: nowrap; }
         .app-nav-link:hover { background: #f1f5f9; color: #3730a3; }
@@ -162,6 +168,7 @@
     <footer class="bg-white border-t border-slate-200 py-8 text-center text-sm text-slate-500 mt-16">
         <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <a href="/" class="font-bold text-slate-800">Connectra</a>
+            <button type="button" data-install-connectra hidden class="min-h-11 rounded-xl border border-indigo-200 bg-white px-4 py-2 font-semibold text-indigo-700">Install Connectra</button>
             <span>Vehicle owner lookup and messaging</span>
         </div>
     </footer>
@@ -456,6 +463,7 @@
     {% endif %}
 
     {% include "partials/email_loading.html" %}
+    {% include "partials/pwa.html" ignore missing %}
     <script>
         lucide.createIcons();
     </script>

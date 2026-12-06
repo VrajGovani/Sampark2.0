@@ -9,6 +9,7 @@ from ..models import UnreadChat, Vehicle, SearchLog, VehicleAlert
 from urllib.parse import urlencode
 from ..auth import PLATE_HELP, require_login, clean_vehicle_number, get_current_user, valid_vehicle_number
 from ..templates_engine import templates
+from ..account_security import public_base_url
 
 router = APIRouter()
 
@@ -338,7 +339,10 @@ def view_sticker(
     ).first()
 
     if not vehicle:
-        raise HTTPException(status_code=404, detail="Vehicle not found")
+        return responses.RedirectResponse(
+            url="/dashboard?" + urlencode({"error":"This vehicle is no longer registered. Add it again if you need a new sticker."}),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
     return templates.TemplateResponse(
         "sticker.html",
@@ -363,7 +367,7 @@ def generate_qr(
     if not vehicle:
         raise HTTPException(status_code=404, detail="Vehicle not found")
 
-    base_url = str(request.base_url).rstrip("/")
+    base_url = public_base_url(request)
     target_url = f"{base_url}/search?q={clean_v_num}"
 
     qr = qrcode.QRCode(

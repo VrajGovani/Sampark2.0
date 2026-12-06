@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import and_, or_
@@ -12,6 +12,7 @@ from ..auth import get_current_user
 from ..database import get_db
 from ..models import ChatMessage, UnreadChat, User, Vehicle, VehicleChat
 from ..templates_engine import templates
+from ..push_service import queue_notification
 
 router = APIRouter(prefix="/messages")
 PAGE_SIZE = 50
@@ -153,6 +154,7 @@ def acknowledge_messages(
 @router.post("/{vehicle_id}/{visitor_id}", status_code=201)
 def send_message(
     vehicle_id: int, visitor_id: int, payload: MessageInput, request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     user = get_current_user(request, db)
@@ -194,4 +196,5 @@ def send_message(
     if not unread.update({UnreadChat.latest_message_id: message.id}):
         db.add(UnreadChat(recipient_id=recipient_id, chat_id=chat.id, latest_message_id=message.id))
     db.commit()
+    queue_notification(background_tasks, db, db.get(User, recipient_id), 'message')
     return Response(status_code=201, headers=PRIVATE_HEADERS)

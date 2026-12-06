@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import httpx
 
-from app.email_service import owner_email_settings, send_account_link_email
+from app.email_service import owner_email_settings, send_account_link_email, send_owner_message_email
 
 
 class EmailServiceTests(unittest.TestCase):
@@ -16,6 +16,30 @@ class EmailServiceTests(unittest.TestCase):
     def test_quotes_and_whitespace_in_settings(self):
         with patch.dict(os.environ, {"BREVO_API_KEY": " 'private-test-key' ", "BREVO_FROM_EMAIL": ' "sender@example.com" '}):
             self.assertEqual(owner_email_settings(), ("private-test-key", "sender@example.com"))
+
+    def test_alert_email_has_structured_details_and_safe_html(self):
+        with patch('app.email_service.httpx.post') as post:
+            post.return_value.is_success = True
+            result = send_owner_message_email('owner@example.com', 'GJ06RC3740', '<script>bad</script>\nPlease move your car.', 'test-key', 'sender@example.com',
+                                              reason='Blocking my vehicle', sender_phone='9876543210', dashboard_url='https://example.com/dashboard', owner_name='<Owner>')
+            self.assertEqual(result, 'submitted')
+            payload = post.call_args.kwargs['json']
+            self.assertIn('Connectra alert', payload['subject'])
+            for value in ('GJ06RC3740', 'Blocking my vehicle', 'View alert in dashboard', 'https://example.com/dashboard', 'tel:9876543210', '&lt;script&gt;', '&lt;Owner&gt;'):
+                self.assertIn(value, payload['htmlContent'])
+            self.assertNotIn('<script>', payload['htmlContent'])
+            self.assertIn('Blocking my vehicle', payload['textContent'])
+            self.assertIn('9876543210', payload['textContent'])
+
+    def test_regular_message_email_has_no_urgent_label_or_callback(self):
+        with patch('app.email_service.httpx.post') as post:
+            post.return_value.is_success = True
+            self.assertEqual(send_owner_message_email('owner@example.com', 'GJ06RC3740', 'Hello', 'test-key', 'sender@example.com', dashboard_url='https://example.com/dashboard'), 'submitted')
+            content = post.call_args.kwargs['json']['htmlContent']
+            self.assertIn('NEW VEHICLE MESSAGE', content)
+            self.assertNotIn('REPORTED ISSUE', content)
+            self.assertNotIn('CALLBACK NUMBER', content)
+            self.assertNotIn('tel:', content)
 
     def test_missing_settings_do_not_send(self):
         with patch.dict(os.environ, {"BREVO_API_KEY": ""}), patch("app.email_service.httpx.post") as post:

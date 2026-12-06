@@ -85,7 +85,21 @@ New signup verification, password recovery, and email change messages use the re
 
 Set `APP_BASE_URL` to the deployed site's HTTPS origin (for example `https://connectra-seven.vercel.app`). Localhost links work automatically during local development. The app never uses an arbitrary request host to generate production links. Previously issued Firebase verification links continue to work at `/auth/email-action` when `FIREBASE_API_KEY` is configured.
 
-### Account settings and password recovery
+### Installable app and push notifications
+
+Connectra includes a web app manifest, home-screen icons, a service worker, and an offline connection screen. Use **Install Connectra** when your browser offers it, or the browser's Install app menu. On iPhone/iPad, add the site to the Home Screen from Safari and open the installed app before enabling notifications (supported on iOS/iPadOS 16.4+).
+
+In **Account → Connectra on your device**, choose **Enable notifications**. Permission is requested only after this button is tapped. New chat messages and vehicle alerts trigger notifications for opted-in devices. Notifications show generic text, not private message contents or phone numbers. Disable notifications per device in the same section. The service worker caches only app icons and the public offline screen; account pages, conversations, and API responses are never cached. Delivery depends on browser/OS support, permissions, connectivity, and push-service availability.
+
+Local push keys are generated with `python scripts/configure_push.py`; an existing key pair is preserved. To activate push on Vercel's **connectra** project, copy `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` from local `.env` into the Production environment and redeploy. Keep the private key secret and preserve the key pair across releases. `VAPID_SUBJECT` is a `mailto:` contact for the push services. Push uses standard Web Push directly and does not require Firebase or Brevo credits.
+
+The `push_subscriptions` table is created by the existing startup initialization. Push delivery runs after the triggering message/alert response through FastAPI background tasks; failures do not roll back messages. Expired subscriptions are pruned, password/email changes invalidate old notification bindings, and logging out removes subscriptions associated with that login session. `pywebpush` is included in `requirements.txt`.
+
+### Scan a plate from a photo
+
+Select **Scan number plate** on search to take a photo on a supported mobile device or upload a photo. Connectra uses [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) in the browser. The pinned engine, worker, and language data download on the first scan; photos are processed locally and are not uploaded to Connectra. Review or edit the detected Indian plate, then select **Use this number** and search. Clear, close-up photos work best; blur, glare, unusual fonts, and angled plates can cause errors. Manual entry remains available.
+
+### Account controls
 
 - Select **Forgot password?** on the sign-in page, or visit `/forgot-password`.
 - Select **Forgot email?**, or visit `/forgot-email`, to send a password recovery link to the account's saved email using a registered mobile number or vehicle plate. The page never reveals the saved address or confirms whether an account exists. This requires access to the saved inbox and shares the password-reset email cooldown.

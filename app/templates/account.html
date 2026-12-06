@@ -18,6 +18,19 @@
             <nav aria-label="Account sections" class="flex flex-wrap gap-1 md:flex-col"><a href="#profile" class="app-nav-link justify-start">Profile</a><a href="#email" class="app-nav-link justify-start">Email address</a><a href="#security" class="app-nav-link justify-start">Security</a><a href="#data" class="app-nav-link justify-start">Your data</a></nav>
         </aside>
         <div class="min-w-0 space-y-5">
+            <section class="account-card" id="app-preferences" aria-labelledby="app-preferences-title">
+                <h2 id="app-preferences-title">Connectra on your device</h2>
+                <p class="description">Install the app for quick access, and choose whether to receive notifications.</p>
+                <h3 class="text-sm font-bold text-slate-900">Install Connectra</h3>
+                <p id="install-status" class="mt-2 text-sm leading-6 text-slate-600">Use your browser's Install app option. On iPhone or iPad, open Connectra in Safari, tap Share, then Add to Home Screen.</p>
+                <button data-install-connectra type="button" class="account-button account-outline" hidden>Install Connectra</button>
+                <div class="mt-6 border-t border-slate-200 pt-5"><h3 class="text-sm font-bold text-slate-900">Notifications</h3>
+                    <p id="notification-status" role="status" class="mt-2 text-sm leading-6 text-slate-600">Checking notification support…</p>
+                    <p class="account-help">Notifications use brief descriptions without message text. You can disable them on this device at any time.</p>
+                    <button id="enable-notifications" type="button" class="account-button" disabled>Enable notifications</button>
+                    <button id="disable-notifications" type="button" class="account-button account-outline" hidden>Disable notifications on this device</button>
+                </div>
+            </section>
             <section class="account-card" id="profile" aria-labelledby="profile-title"><h2 id="profile-title">Personal information</h2><p class="description">The name and mobile number you use on Connectra.</p>
                 <form action="/account/profile" method="post">{{ csrf_field() }}
                     {{ field('profile-name', 'Full name', 'name', value=profile.name if profile else current_user.name, autocomplete='name', maxlength=100) }}

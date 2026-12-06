@@ -1,0 +1,93 @@
+<script>
+(() => {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) {
+        const status = document.getElementById('notification-status');
+        if (status) status.textContent = 'Notifications need a supported browser and a secure HTTPS connection.';
+        return;
+    }
+    const userId = {{ current_user.id | tojson if current_user else 'null' }};
+    const registration = navigator.serviceWorker.register('/service-worker.js', {scope:'/'}).then(() => navigator.serviceWorker.ready);
+    registration.catch(() => {});
+    let installPrompt = null;
+    const installButtons = [...document.querySelectorAll('[data-install-connectra]')];
+    if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+        const status = document.getElementById('install-status');
+        if (status) status.textContent = 'You’re using the installed Connectra app.';
+    }
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault(); installPrompt = event;
+        installButtons.forEach(button => button.hidden = false);
+    });
+    window.addEventListener('appinstalled', () => {
+        installPrompt = null; installButtons.forEach(button => button.hidden = true);
+        const status = document.getElementById('install-status');
+        if (status) status.textContent = 'Connectra is installed. Open it from your home screen or app launcher.';
+    });
+    installButtons.forEach(button => button.addEventListener('click', async () => {
+        if (!installPrompt) return;
+        const prompt = installPrompt; installPrompt = null;
+        await prompt.prompt(); await prompt.userChoice;
+        installButtons.forEach(item => item.hidden = true);
+    }));
+    const enable = document.getElementById('enable-notifications');
+    const disable = document.getElementById('disable-notifications');
+    const status = document.getElementById('notification-status');
+    const setStatus = text => { if (status) status.textContent = text; };
+    const supported = 'PushManager' in window && 'Notification' in window;
+    if (!userId || !supported) {
+        if (enable) enable.disabled = true;
+        setStatus('Push notifications are not supported here. On iPhone or iPad, install Connectra to your Home Screen and open it there.');
+        return;
+    }
+    let config, ready, subscription;
+    const storageKey = 'connectra-push-opt-in-user';
+    const optedIn = () => { try { return localStorage.getItem(storageKey) === String(userId); } catch { return false; } };
+    const remember = value => { try { value ? localStorage.setItem(storageKey, String(userId)) : localStorage.removeItem(storageKey); } catch {} };
+    const post = async (path, body) => {
+        const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...body, csrf:config.csrf})});
+        if (!response.ok) throw new Error('Could not save notification preferences. Please try again.');
+    };
+    const keyBytes = key => Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4-key.length%4)%4)), c => c.charCodeAt(0));
+    async function initialize() {
+        try {
+            const response = await fetch('/api/push/config', {cache:'no-store'});
+            if (!response.ok) throw new Error();
+            config = await response.json();
+            if (!config.configured) { setStatus('Push notifications are not available yet. You can still check messages and alerts in Connectra.'); return; }
+            ready = await registration;
+            subscription = await ready.pushManager.getSubscription();
+            if (subscription && optedIn() && Notification.permission === 'granted') {
+                await post('/api/push/subscribe', subscription.toJSON());
+                setStatus('Notifications are enabled on this device for new messages and vehicle alerts.');
+                if (disable) disable.hidden = false;
+            } else setStatus(Notification.permission === 'denied' ? 'Notifications are blocked in this browser. Change the site permission in your browser settings to enable them.' : 'Enable notifications to hear about new messages and vehicle alerts, even when Connectra is not open.');
+            if (enable) { enable.disabled = Notification.permission === 'denied'; enable.hidden = Boolean(subscription && optedIn()); }
+        } catch { setStatus('Could not connect to notifications. Reload this page to try again.'); }
+    }
+    if (enable) enable.addEventListener('click', async () => {
+        if (!ready || !config?.configured) return;
+        enable.disabled = true;
+        try {
+            // This permission prompt happens only inside this explicit user action.
+            const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+            if (permission !== 'granted') { setStatus('Notifications were not enabled. You can continue using Connectra normally.'); return; }
+            setStatus('Connecting notifications on this device…');
+            subscription = await ready.pushManager.getSubscription() || await ready.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:keyBytes(config.public_key)});
+            await post('/api/push/subscribe', subscription.toJSON());
+            remember(true); enable.hidden = true; disable.hidden = false;
+            setStatus('Notifications are enabled on this device for new messages and vehicle alerts.');
+        } catch { setStatus('Could not enable notifications. On iPhone or iPad, install Connectra to the Home Screen first. Otherwise check your connection and try again.'); }
+        finally { enable.disabled = false; }
+    });
+    if (disable) disable.addEventListener('click', async () => {
+        disable.disabled = true;
+        try {
+            if (subscription) { await post('/api/push/unsubscribe', {endpoint:subscription.endpoint}); await subscription.unsubscribe(); }
+            subscription = null; remember(false); disable.hidden = true; enable.hidden = false;
+            setStatus('Notifications are off on this device. Your other devices are unchanged.');
+        } catch { setStatus('Could not turn notifications off. Check your connection and try again.'); }
+        finally { disable.disabled = false; }
+    });
+    initialize();
+})();
+</script>

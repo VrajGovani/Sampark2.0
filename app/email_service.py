@@ -1,5 +1,6 @@
 import os
 import logging
+import re
 from pathlib import Path
 from dotenv import load_dotenv
 import httpx
@@ -85,7 +86,25 @@ def owner_email_settings() -> tuple[str, str]:
     return email_setting("BREVO_API_KEY"), email_setting("BREVO_FROM_EMAIL")
 
 
-def send_owner_message_email(recipient: str, plate: str, message: str, api_key: str, sender: str) -> str:
+def send_owner_message_email(recipient: str, plate: str, message: str, api_key: str, sender: str,
+                             *, reason: str = "", sender_phone: str = "", dashboard_url: str = "", owner_name: str = "") -> str:
+    urgent = bool(reason)
+    title = f"Connectra {'alert' if urgent else 'message'} about vehicle {plate}"
+    phone_link = sender_phone if re.fullmatch(r"\+?[0-9]{10,15}", sender_phone) else ""
+    html = templates.get_template("emails/vehicle_message.html").render(
+        plate=plate, message=message, reason=reason, sender_phone=sender_phone,
+        phone_link=phone_link, dashboard_url=dashboard_url, owner_name=owner_name,
+        urgent=urgent, title=title,
+    )
+    lines = [title, f"Vehicle: {plate}"]
+    if reason:
+        lines.append(f"Reported issue: {reason}")
+    if message:
+        lines.append(message)
+    if sender_phone:
+        lines.append(f"The sender shared this callback number: {sender_phone}")
+    if dashboard_url:
+        lines.append(f"Open your dashboard: {dashboard_url}")
     try:
         response = httpx.post(
             "https://api.brevo.com/v3/smtp/email",
@@ -93,8 +112,9 @@ def send_owner_message_email(recipient: str, plate: str, message: str, api_key: 
             json={
                 "sender": {"name": "Connectra", "email": sender},
                 "to": [{"email": recipient}],
-                "subject": f"Connectra message about vehicle {plate}",
-                "textContent": f"A Connectra user sent this message about vehicle {plate}:\n\n{message}",
+                "subject": title,
+                "htmlContent": html,
+                "textContent": "\n\n".join(lines),
             },
             timeout=10,
         )

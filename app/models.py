@@ -1,7 +1,19 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, UniqueConstraint, Text
 from sqlalchemy.orm import relationship
 from .database import Base
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+    endpoint_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    endpoint = Column(Text, nullable=False)
+    p256dh = Column(String(120), nullable=False)
+    auth = Column(String(40), nullable=False)
+    credential_tag = Column(String(64), nullable=False)
+    session_hash = Column(String(64), nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class AccountLink(Base):

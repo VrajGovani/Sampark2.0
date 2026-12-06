@@ -2,7 +2,7 @@ import re
 import urllib.parse
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Request, Depends, Query, Form, responses, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Depends, Query, Form, responses, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,8 @@ from ..templates_engine import templates
 from ..voice import initiate_masked_call
 from ..email_service import owner_email_settings, send_owner_message_email
 from ..sms import send_vehicle_alert_whatsapp
+from ..account_security import public_base_url
+from ..push_service import queue_notification
 
 router = APIRouter()
 
@@ -255,13 +257,19 @@ def api_masked_call(
             }
         )
 
-def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message: str) -> str:
+def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message: str, request: Request,
+                         *, reason: str = "", sender_phone: str = "") -> str:
     recipient = vehicle.owner.email if vehicle.owner else None
     if not recipient:
         return "no_address"
 
     api_key, sender = owner_email_settings()
     if not api_key or not sender:
+        return "unavailable"
+
+    try:
+        dashboard_url = public_base_url(request) + "/dashboard"
+    except HTTPException:
         return "unavailable"
 
     plate = vehicle.vehicle_number
@@ -273,7 +281,9 @@ def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message:
         db.rollback()
         return "rate_limited"
 
-    return send_owner_message_email(recipient, plate, message, api_key, sender)
+    return send_owner_message_email(recipient, plate, message, api_key, sender,
+                                    reason=reason, sender_phone=sender_phone,
+                                    dashboard_url=dashboard_url, owner_name=vehicle.owner.name)
 
 
 @router.post("/search/email-owner")
@@ -299,7 +309,7 @@ def email_owner(
     elif not 1 <= len(message) <= 500:
         text = "Enter a message of 1 to 500 characters."
     else:
-        email_status = dispatch_owner_email(db, current_user.id, vehicle, message)
+        email_status = dispatch_owner_email(db, current_user.id, vehicle, message, request)
         if email_status == "submitted":
             feedback, text = "success", "Your message was submitted for email delivery."
         elif email_status == "rate_limited":
@@ -317,6 +327,7 @@ def email_owner(
 @router.post("/api/alert/send")
 def api_send_alert(
     request: Request,
+    background_tasks: BackgroundTasks,
     vehicle_number: str = Form(...),
     reason: str = Form(...),
     message: Optional[str] = Form(None),
@@ -384,12 +395,9 @@ def api_send_alert(
             content={"success": False, "error": f"Failed to record alert: {str(e)}"}
         )
 
-    email_lines = [f"Urgent alert: {reason}"]
-    if message:
-        email_lines.append(message)
-    if sender_contact_info:
-        email_lines.append(f"Contact back: {sender_contact_info}")
-    email_status = dispatch_owner_email(db, current_user.id, vehicle, "\n\n".join(email_lines))
+    queue_notification(background_tasks, db, vehicle.owner, 'alert')
+    email_status = dispatch_owner_email(db, current_user.id, vehicle, message, request,
+                                        reason=reason, sender_phone=sender_contact_info or "")
 
     # 4. Dispatch WhatsApp Alert if CallMeBot or similar is configured
     if vehicle.contact_phone:

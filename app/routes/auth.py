@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import User, Vehicle, OTPVerification, RegistrationLink
+from ..models import User, Vehicle, OTPVerification, RegistrationLink, PushSubscription
 from ..account_security import allow_attempt, check_form, form_token, public_base_url, token_digest
 from ..email_service import send_account_link_email
 from ..auth import (
@@ -510,7 +510,12 @@ def resend_otp(
 
 
 @router.get("/logout")
-def logout():
+def logout(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if user:
+        db.query(PushSubscription).filter(PushSubscription.user_id == user.id,
+            PushSubscription.session_hash == token_digest(request.cookies.get('sampark_token', ''))).delete()
+        db.commit()
     response = responses.RedirectResponse(url="/?success=Signed+out+successfully.", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(key="sampark_token")
     return response

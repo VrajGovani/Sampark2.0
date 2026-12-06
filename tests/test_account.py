@@ -298,6 +298,18 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn("hashed_password", response.text)
         self.assertNotIn("other@example.com", response.text)
 
+    def test_vehicle_alert_email_preserves_contact_sharing_consent(self):
+        self.seed_activity()
+        with patch('app.routes.search.send_owner_message_email', return_value='submitted') as email, patch('app.routes.search.send_vehicle_alert_whatsapp'):
+            response = self.client.post('/api/alert/send', data={'vehicle_number':'MH12AB1234', 'reason':'Blocking my vehicle', 'message':'Please move your car.', 'share_contact':'false'})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['email_status'], 'submitted')
+            self.assertEqual(email.call_args.args[0], 'other@example.com')
+            self.assertEqual(email.call_args.args[2], 'Please move your car.')
+            self.assertEqual(email.call_args.kwargs['reason'], 'Blocking my vehicle')
+            self.assertEqual(email.call_args.kwargs['sender_phone'], '')
+            self.assertEqual(email.call_args.kwargs['dashboard_url'], 'http://testserver/dashboard')
+
     def test_delete_requires_confirmation_and_keeps_other_account(self):
         self.seed_activity()
         csrf = self.csrf()
