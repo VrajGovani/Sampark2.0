@@ -5,12 +5,24 @@
         <div class="mt-5 grid grid-cols-2 gap-3"><button id="scan-camera" type="button" class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-3 text-sm font-semibold text-white hover:bg-indigo-700"><i data-lucide="camera" class="h-4 w-4" aria-hidden="true"></i> Take photo</button><button id="scan-upload" type="button" class="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 px-3 py-3 text-sm font-semibold hover:bg-slate-50"><i data-lucide="image" class="h-4 w-4" aria-hidden="true"></i> Upload photo</button></div>
         <input id="plate-camera-file" type="file" accept="image/*" capture="environment" hidden><input id="plate-upload-file" type="file" accept="image/*" hidden>
         <img id="scan-preview" alt="Your selected number plate photo" class="mt-4 max-h-52 w-full rounded-xl border border-slate-200 bg-slate-50 object-contain" hidden>
+        <details id="scan-adjustments" class="mt-3 rounded-xl border border-slate-200 p-3" hidden>
+            <summary class="min-h-11 cursor-pointer text-sm font-semibold text-indigo-700">Adjust the plate area</summary>
+            <p class="my-3 text-xs leading-5 text-slate-600">Move and resize the area until the preview shows the complete plate, including both lines.</p>
+            <div class="grid grid-cols-2 gap-3">
+                <label class="text-sm">Left <input id="scan-crop-x" type="range" min="0" max="99" step="0.01" value="0" class="block min-h-11 w-full accent-indigo-600"></label>
+                <label class="text-sm">Top <input id="scan-crop-y" type="range" min="0" max="99" step="0.01" value="0" class="block min-h-11 w-full accent-indigo-600"></label>
+                <label class="text-sm">Width <input id="scan-crop-width" type="range" min="1" max="100" step="0.01" value="100" class="block min-h-11 w-full accent-indigo-600"></label>
+                <label class="text-sm">Height <input id="scan-crop-height" type="range" min="1" max="100" step="0.01" value="100" class="block min-h-11 w-full accent-indigo-600"></label>
+            </div>
+            <button id="scan-retry" type="button" class="mt-3 min-h-11 w-full rounded-xl bg-indigo-600 px-3 py-3 text-sm font-semibold text-white">Scan this area</button>
+        </details>
         <div id="scan-progress-area" class="mt-4" hidden><label for="scan-progress" class="sr-only">Plate recognition progress</label><progress id="scan-progress" max="100" class="h-2 w-full accent-indigo-600"></progress></div>
         <p id="scan-status" role="status" aria-live="polite" class="mt-4 text-sm leading-6 text-slate-600">Photos are processed on your device, not uploaded to Connectra. The first scan downloads the recognition engine.</p>
         <div id="scan-review" class="mt-5" hidden><label for="scan-result" class="mb-2 block text-sm font-semibold">Check the detected plate number</label><input id="scan-result" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="scan-result-help" class="w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-base font-bold uppercase"><p id="scan-result-help" class="mt-2 text-xs leading-5 text-slate-500">Check letters and digits carefully. You can edit this before searching.</p><div id="scan-candidates" class="mt-3 flex flex-wrap gap-2" aria-label="Other detected numbers"></div><button id="use-scanned-plate" type="button" class="mt-4 min-h-12 w-full rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700">Use this number</button></div>
         <button id="scan-manual" type="button" class="mt-4 min-h-11 text-sm font-semibold text-indigo-700 hover:underline">Enter number manually instead</button>
     </div>
 </dialog>
+<script src="/static/js/plate-image.js"></script>
 <script>
 (() => {
     const dialog = document.getElementById('plate-scanner');
@@ -26,25 +38,47 @@
     const candidates = document.getElementById('scan-candidates');
     const cameraFile = document.getElementById('plate-camera-file');
     const uploadFile = document.getElementById('plate-upload-file');
+    const adjustments = document.getElementById('scan-adjustments');
+    const retry = document.getElementById('scan-retry');
+    const cropFields = ['x','y','width','height'].map(key => document.getElementById('scan-crop-'+key));
+    let sourceImage = null;
     let generation = 0, worker = null, imageURL = null, enginePromise = null, busy = false;
     const plateFormat = /^(?:[A-Z]{2}(?:[0-9]{2}[A-Z]{0,3}|[0-9][A-Z]{1,3})(?!0+$)[0-9]{1,4}|[0-9]{2}BH(?!0000)[0-9]{4}[A-Z]{1,2})$/;
     function extractPlates(text) {
         const compact = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
         const states = new Set(['AN','AP','AR','AS','BR','CG','CH','DD','DL','DN','GA','GJ','HP','HR','JH','JK','KA','KL','LA','LD','MH','ML','MN','MP','MZ','NL','OD','OR','PB','PY','RJ','SK','TN','TR','TS','UA','UK','UP','UT','WB']);
         const digits = value => value.replace(/[OQDISBZ]/g, char => ({O:'0',Q:'0',D:'0',I:'1',S:'5',B:'8',Z:'2'})[char]);
-        const corrected = [...compact.matchAll(/([A-Z]{2})([0-9OQDI]{2})([A-Z]{0,3})([0-9OQDISBZ]{1,4})/g)]
-            .filter(match => states.has(match[1]))
+        const corrected = [...compact.matchAll(/([A-Z]{2})([0-9OQDI]{2})([A-Z]{0,3})([0-9OQDISBZ]{1,4})(?![0-9])/g)]
+            .filter(match => states.has(match[1]) && /[0-9]/.test(match[4]))
             .map(match => match[1] + digits(match[2]) + match[3] + digits(match[4]));
-        const matches = compact.match(/[0-9]{2}BH[0-9]{4}[A-Z]{1,2}|[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{1,4}/g) || [];
+        const matches = compact.match(/[0-9]{2}BH[0-9]{4}[A-Z]{1,2}|[A-Z]{2}(?:[0-9]{2}[A-Z]{0,3}|[0-9][A-Z]{1,3})[0-9]{1,4}(?![0-9])/g) || [];
         return [...new Set([...corrected, ...matches].filter(value => plateFormat.test(value) && (states.has(value.slice(0,2)) || /^[0-9]{2}BH/.test(value))))].slice(0, 5);
     }
     function setBusy(value) {
         busy = value;
         camera.disabled = upload.disabled = value;
+        retry.disabled = value;
+        cropFields.forEach(field => { field.disabled = value; });
         camera.style.opacity = upload.style.opacity = value ? '.55' : '1';
         progressArea.hidden = !value;
     }
-    function releaseImage() { if (imageURL) URL.revokeObjectURL(imageURL); imageURL = null; preview.removeAttribute('src'); preview.hidden = true; }
+    function releaseImage() { if (imageURL) URL.revokeObjectURL(imageURL); imageURL = null; sourceImage = null; preview.removeAttribute('src'); preview.hidden = true; adjustments.hidden = true; }
+    function cropRegion() {
+        const [x,y,width,height] = cropFields.map(field => Number(field.value)/100);
+        return {x:x*sourceImage.width,y:y*sourceImage.height,
+            width:Math.min(width,1-x)*sourceImage.width,height:Math.min(height,1-y)*sourceImage.height};
+    }
+    function showCrop(region) {
+        preview.src = window.ConnectraPlateImage.prepare(sourceImage,region).toDataURL('image/jpeg',.85);
+        preview.hidden = false;
+    }
+    function selectRegion(region) {
+        [region.x/sourceImage.width,region.y/sourceImage.height,region.width/sourceImage.width,region.height/sourceImage.height]
+            .forEach((value,index) => { cropFields[index].value = (value*100).toFixed(2); });
+        adjustments.hidden = false; adjustments.open = false; showCrop(region);
+    }
+    cropFields.forEach(field => field.addEventListener('input', () => { if (sourceImage && !busy) showCrop(cropRegion()); }));
+    retry.addEventListener('click', () => scan(null, cropRegion()));
     function cancel() {
         generation++;
         if (worker) { worker.terminate().catch(() => {}); worker = null; }
@@ -73,26 +107,30 @@
         });
         return enginePromise;
     }
-    async function scan(file) {
-        if (!file || busy) return;
-        if (!file.type.startsWith('image/') || file.size > 12 * 1024 * 1024) { status.textContent = 'Choose a photo smaller than 12 MB. JPG, PNG, or WebP works best.'; return; }
+    async function scan(file, selection = null) {
+        if ((!file && !selection) || busy) return;
+        if (file && (!file.type.startsWith('image/') || file.size > 12 * 1024 * 1024)) { status.textContent = 'Choose a photo smaller than 12 MB. JPG, PNG, or WebP works best.'; return; }
         const job = ++generation;
-        review.hidden = true; candidates.replaceChildren(); releaseImage(); setBusy(true); progress.removeAttribute('value');
+        review.hidden = true; candidates.replaceChildren(); if (file) releaseImage(); setBusy(true); progress.removeAttribute('value');
         status.textContent = 'Preparing your photo…';
         let localWorker = null;
         const timeout = setTimeout(() => { if (job === generation) { cancel(); status.textContent = 'This scan took too long. Try a smaller, closer photo or enter the number manually.'; } }, 90000);
         try {
-            imageURL = URL.createObjectURL(file);
-            const image = new Image();
-            await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = imageURL; });
+            if (file) {
+                imageURL = URL.createObjectURL(file);
+                const loadedImage = new Image();
+                await new Promise((resolve, reject) => { loadedImage.onload = resolve; loadedImage.onerror = reject; loadedImage.src = imageURL; });
+                if (job !== generation) return;
+                sourceImage = loadedImage;
+            }
+            const image = sourceImage;
             if (job !== generation) return;
             if (!image.naturalWidth || image.naturalWidth * image.naturalHeight > 40000000) throw new Error('image');
-            preview.src = imageURL; preview.hidden = false;
-            const scale = Math.min(2, 1800 / Math.max(image.naturalWidth, image.naturalHeight));
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-            const context = canvas.getContext('2d');
-            context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const imageTools = window.ConnectraPlateImage;
+            if (!imageTools) throw new Error('image-tools');
+            const regions = selection ? [selection] : imageTools.regions(image);
+            if (!selection) regions.push({x:0,y:0,width:image.width,height:image.height});
+            selectRegion(regions[0]);
             status.textContent = 'Loading the plate reader. The first scan can take a little longer…';
             const engine = await loadEngine();
             if (job !== generation) return;
@@ -103,13 +141,12 @@
             });
             if (job !== generation) return;
             worker = localWorker;
-            await worker.setParameters({tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', tessedit_pageseg_mode: '11'});
-            const {data} = await worker.recognize(canvas);
+            const plates = await imageTools.read(worker,image,regions,extractPlates,() => job === generation,
+                index => { if (job === generation) { selectRegion(regions[index]); status.textContent = 'Finding and reading the plate, including both lines...'; } });
             if (job !== generation) return;
-            const plates = extractPlates(data.text);
             result.value = plates[0] || '';
             review.hidden = false;
-            status.textContent = plates.length ? 'Plate detected. Check the result before using it.' : 'We could not read a complete plate. Enter it below, or try a closer photo with better lighting.';
+            status.textContent = plates.length ? 'Plate detected. Check every letter and digit before using it.' : 'We could not read a complete plate. Adjust the plate area and scan again, or enter the number below.';
             plates.slice(1).forEach(plate => { const button = document.createElement('button'); button.type = 'button'; button.className = 'min-h-11 rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm'; button.textContent = plate; button.addEventListener('click', () => { result.value = plate; result.focus(); }); candidates.append(button); });
             result.focus();
         } catch {
@@ -126,7 +163,10 @@
     document.getElementById('use-scanned-plate').addEventListener('click', () => {
         const plate = result.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (!plateFormat.test(plate)) { status.textContent = 'Check the number: use a plate like GJ 01 AB 1234 or 22 BH 1234 AA.'; result.focus(); return; }
-        search.value = plate; search.dispatchEvent(new Event('input', {bubbles:true})); dialog.close(); search.focus();
+        search.value = plate;
+        search.dispatchEvent(new Event('input', {bubbles:true}));
+        dialog.close();
+        search.form.requestSubmit();
     });
     window.addEventListener('pagehide', cancel);
 })();

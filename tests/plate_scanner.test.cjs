@@ -12,9 +12,12 @@ for (const [text, expected] of [
     ['GJO6RC3740', 'GJ06RC3740'],
     ['IND\nMH 12\nAB 1234', 'MH12AB1234'],
     ['22 BH 1234 AA', '22BH1234AA'],
+    ['MH43B\nJ5790', 'MH43BJ5790'],
 ]) assert.ok(extract(text).includes(expected), `${text}: expected ${expected}`);
 assert.equal(extract('No number plate found').length, 0);
 assert.equal(extract('GJ06RC0000').length, 0);
 assert.equal(extract('ZZ06RC1234').length, 0);
+assert.equal(extract('MH43B').length, 0, 'A district and series alone is incomplete');
+assert.equal(extract('MH43B15790').length, 0, 'Do not silently truncate a five-digit serial');
 assert.equal(extract('GJ06RC3740 GJ06RC3740').length, 1);
 console.log('Plate extraction, OCR correction, multi-line/BH plates, invalid plates, and duplicates passed.');
