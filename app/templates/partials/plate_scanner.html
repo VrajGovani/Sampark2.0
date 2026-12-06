@@ -19,6 +19,7 @@
     </div>
 </dialog>
 <script src="/static/js/plate-image.js?v=2"></script>
+<script src="/static/js/plate-paddle.js"></script>
 <script>
 (() => {
     const dialog = document.getElementById('plate-scanner');
@@ -147,7 +148,7 @@
         review.hidden = true; candidates.replaceChildren(); result.value = ''; progress.removeAttribute('value');
         status.textContent = 'Take a close-up photo or upload one. Photos stay on your device. The first scan needs an internet connection to download the recognition engine.';
         dialog.showModal();
-        loadEngine().catch(() => {});
+        window.ConnectraPaddleReader?.load().catch(() => {});
     });
     document.getElementById('close-plate-scanner').addEventListener('click', () => dialog.close());
     document.getElementById('scan-manual').addEventListener('click', () => { dialog.close(); search.focus(); });
@@ -197,30 +198,43 @@
             if (!image.width || image.width * image.height > 40000000) throw new Error('image');
             const imageTools = window.ConnectraPlateImage;
             if (!imageTools) throw new Error('image-tools');
-            const regions = imageTools.regions(image, selection);
-            regions.push(selection || {x:0,y:0,width:image.width,height:image.height});
-            preview.src = imageTools.prepare(image, selection || regions[0]).toDataURL('image/jpeg',.85);
+            const entirePhoto = {x:0,y:0,width:image.width,height:image.height};
+            preview.src = imageTools.prepare(image, selection || entirePhoto).toDataURL('image/jpeg',.85);
             preview.hidden = false;
             status.textContent = 'Loading the plate reader. The first scan can take a little longer…';
-            let abandoned = false;
-            const starting = loadEngine().then(engine => engine.createWorker('eng', 1, {
-                workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
-                corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0'
-            })).then(created => {
-                if (abandoned || job !== generation) created.terminate().catch(() => {});
-                return created;
-            });
+            const active = () => !finished && job === generation;
+            let plates;
             try {
-                localWorker = await deadline(starting, 15);
+                const paddle = window.ConnectraPaddleReader;
+                if (!paddle) throw new Error('reader unavailable');
+                const reader = await deadline(paddle.load(), 12);
+                status.textContent = 'Reading the plate number…';
+                plates = await deadline(paddle.read(reader,image,selection,extractPlates,active), 8);
             } catch (error) {
-                abandoned = true;
-                throw error;
+                if (error.message === 'timeout' || !active()) throw error;
+                // Keep the previous reader available when the Paddle runtime cannot initialize.
+                status.textContent = 'Starting the backup plate reader…';
+                let abandoned = false;
+                const starting = loadEngine().then(engine => engine.createWorker('eng', 1, {
+                    workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
+                    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0'
+                })).then(created => {
+                    if (abandoned || !active()) created.terminate().catch(() => {});
+                    return created;
+                });
+                try {
+                    localWorker = await deadline(starting, 8);
+                } catch (startupError) {
+                    abandoned = true;
+                    throw startupError;
+                }
+                if (!active()) return;
+                worker = localWorker;
+                const regions = imageTools.regions(image, selection);
+                regions.push(selection || entirePhoto);
+                status.textContent = 'Reading the plate number…';
+                plates = await deadline(imageTools.read(worker,image,regions,extractPlates,active, Boolean(selection)), 8);
             }
-            if (job !== generation) return;
-            worker = localWorker;
-            status.textContent = 'Reading the plate number…';
-            const plates = await deadline(imageTools.read(worker,image,regions,extractPlates,
-                () => !finished && job === generation, Boolean(selection)), 8);
             if (job !== generation) return;
             result.value = plates[0] || '';
             review.hidden = false;
@@ -230,7 +244,7 @@
         } catch (error) {
             if (job === generation) {
                 status.textContent = error.message === 'timeout'
-                    ? (localWorker ? 'Couldn’t read the plate in time. Try a closer photo or enter the number manually.' : 'The plate reader took too long to load. Try again or enter the number manually.')
+                    ? 'The plate scan took too long. Try again or enter the number manually.'
                     : 'The photo could not be read. Check your connection, try a JPG/PNG photo, or enter the plate manually.';
             }
         } finally {
