@@ -1,6 +1,6 @@
 /* Local image preparation for the plate scanner. No photos leave the browser. */
 (() => {
-    function regions(image, area = null) {
+    function regions(image, area = null, lowLight = false) {
         const {x: offsetX, y: offsetY, width: areaWidth, height: areaHeight} = area || {
             x:0, y:0, width:image.width, height:image.height
         };
@@ -13,9 +13,17 @@
         const {data} = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const width = canvas.width, height = canvas.height;
         const mask = new Uint8Array(width * height), queue = new Int32Array(mask.length);
+        let minimumBrightness = 155;
+        if (lowLight) {
+            const brightness = new Uint32Array(256);
+            for (let i = 0; i < data.length; i += 16) {
+                brightness[Math.min(data[i], data[i+1], data[i+2])]++;
+            }
+            minimumBrightness = Math.min(155, Math.max(55, percentile(brightness, .95)-25));
+        }
         for (let i = 0; i < mask.length; i++) {
             const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
-            mask[i] = Math.min(r,g,b) > 155 && Math.max(r,g,b)-Math.min(r,g,b) < 60 ? 1 : 0;
+            mask[i] = Math.min(r,g,b) > minimumBrightness && Math.max(r,g,b)-Math.min(r,g,b) < 60 ? 1 : 0;
         }
         const found = [];
         for (let i = 0; i < mask.length; i++) {
@@ -38,6 +46,11 @@
         }
         return found.sort((a,b) => b.score-a.score).slice(0,4);
     }
+    function percentile(histogram, fraction) {
+        const target = histogram.reduce((total, count) => total+count, 0)*fraction;
+        let count = 0;
+        return histogram.findIndex(amount => (count += amount) >= target);
+    }
     function prepare(image, region, angle = 0, enhance = false) {
         region = Object.fromEntries(['x','y','width','height'].map(key => [key,Math.round(region[key])]));
         region.width = Math.max(1,Math.min(region.width,image.width-region.x));
@@ -53,14 +66,26 @@
         ctx.drawImage(image,region.x,region.y,region.width,region.height,-w/2,-h/2,w,h);
         if (enhance) {
             const pixels = ctx.getImageData(0,0,canvas.width,canvas.height);
+            let black = 65, white = 215;
+            if (enhance === 'adaptive') {
+                const histogram = new Uint32Array(256);
+                for (let i=0;i<pixels.data.length;i+=16) {
+                    const gray = Math.round(grayscale(pixels.data, i));
+                    if (gray < 255) histogram[gray]++; // Exclude the added white border.
+                }
+                black = percentile(histogram,.1);
+                white = Math.max(black+25,percentile(histogram,.97));
+            }
             for (let i=0;i<pixels.data.length;i+=4) {
-                const gray = .299*pixels.data[i]+.587*pixels.data[i+1]+.114*pixels.data[i+2];
-                const value = Math.max(0,Math.min(255,(gray-65)*1.7));
+                const value = 255*(grayscale(pixels.data,i)-black)/(white-black);
                 pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value;
             }
             ctx.putImageData(pixels,0,0);
         }
         return canvas;
+    }
+    function grayscale(data, i) {
+        return .299*data[i]+.587*data[i+1]+.114*data[i+2];
     }
     async function read(worker, image, selections, extract, active, guided = false) {
         const recognize = async (canvas, mode = '11', whitelist = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') => {
@@ -73,36 +98,50 @@
         if (guided) {
             // The viewfinder already limits the scene to the plate. Try layouts for both plate shapes.
             const frame = selections[selections.length-1];
-            for (const [mode, enhance] of [['6',false], ['7',true]]) {
+            for (const [mode, enhance] of [['6',false], ['7',true], ['6','adaptive']]) {
                 const plates = extract(await recognize(prepare(image, frame, 0, enhance), mode));
                 if (plates.length) return plates;
             }
         }
-        for (const region of selections) {
-            for (const angle of [0, 10, -10]) {
-                const text = await recognize(prepare(image, region, angle, true));
-                const plates = extract(text);
-                if (plates.length) return plates;
-                // A motorcycle often has the state/district above the rest of the number.
-                const prefix = text.toUpperCase().split(/\n/).map(line => line.replace(/[^A-Z0-9]/g,''))
-                    .find(line => /^[A-Z]{2}[0-9]{2}[A-Z]{0,2}$/.test(line));
-                if (!prefix || region.width/region.height > 3.2) continue;
-                const lower = {x:region.x+region.width*.18,y:region.y+region.height*.42,
-                    width:region.width*.72,height:region.height*.5};
-                const tail = (await recognize(prepare(image,lower), '7')).replace(/[^A-Z0-9]/g,'');
-                // Read an ambiguous leading glyph independently rather than guessing a letter.
-                let corrected = tail;
-                if (/^[1I][0-9]{4}$/.test(tail)) {
-                    const first = {x:region.x+region.width*.21,y:region.y+region.height*.5,
-                        width:region.width*.195,height:region.height*.41};
-                    const letter = (await recognize(prepare(image,first),'13','ABCDEFGHIJKLMNOPQRSTUVWXYZ')).trim();
-                    if (/^[A-Z]$/.test(letter)) corrected = letter+tail.slice(1);
+        async function readRegions(candidates, cameraFallback = false) {
+            for (const region of candidates) {
+                for (const angle of [0, 10, -10]) {
+                    if (cameraFallback) {
+                        const mode = region.width/region.height > 3 ? '7' : '6';
+                        const plates = extract(await recognize(prepare(image,region,angle,'adaptive'),mode));
+                        if (plates.length) return plates;
+                    }
+                    const text = await recognize(prepare(image, region, angle, true));
+                    const plates = extract(text);
+                    if (plates.length) return plates;
+                    // A motorcycle often has the state/district above the rest of the number.
+                    const prefix = text.toUpperCase().split(/\n/).map(line => line.replace(/[^A-Z0-9]/g,''))
+                        .find(line => /^[A-Z]{2}[0-9]{2}[A-Z]{0,2}$/.test(line));
+                    if (!prefix || region.width/region.height > 3.2) continue;
+                    const lower = {x:region.x+region.width*.18,y:region.y+region.height*.42,
+                        width:region.width*.72,height:region.height*.5};
+                    const tail = (await recognize(prepare(image,lower), '7')).replace(/[^A-Z0-9]/g,'');
+                    // Read an ambiguous leading glyph independently rather than guessing a letter.
+                    let corrected = tail;
+                    if (/^[1I][0-9]{4}$/.test(tail)) {
+                        const first = {x:region.x+region.width*.21,y:region.y+region.height*.5,
+                            width:region.width*.195,height:region.height*.41};
+                        const letter = (await recognize(prepare(image,first),'13','ABCDEFGHIJKLMNOPQRSTUVWXYZ')).trim();
+                        if (/^[A-Z]$/.test(letter)) corrected = letter+tail.slice(1);
+                    }
+                    const combined = extract(prefix+corrected);
+                    if (combined.length) return combined;
                 }
-                const combined = extract(prefix+corrected);
-                if (combined.length) return combined;
             }
+            return [];
         }
-        return [];
+        const initial = await readRegions(selections);
+        if (initial.length || !guided) return initial;
+
+        // A plate near the edge of the guide can be clipped. Retry on the original frame.
+        const wholeFrame = {x:0, y:0, width:image.width, height:image.height};
+        const nearby = regions(image, null, true);
+        return readRegions([...nearby, wholeFrame], true);
     }
     window.ConnectraPlateImage = {regions, prepare, read};
 })();
