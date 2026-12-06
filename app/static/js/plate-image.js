@@ -88,60 +88,75 @@
         return .299*data[i]+.587*data[i+1]+.114*data[i+2];
     }
     async function read(worker, image, selections, extract, active, guided = false) {
+        let remaining = 12;
         const recognize = async (canvas, mode = '11', whitelist = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') => {
             if (!active()) throw new Error('cancelled');
+            if (!remaining) return {text:'', confidence:0};
+            remaining--;
             await worker.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: mode});
             const {data} = await worker.recognize(canvas);
             if (!active()) throw new Error('cancelled');
-            return data.text;
+            return data;
         };
+        const fullFrame = {x:0, y:0, width:image.width, height:image.height};
+        const guide = selections.at(-1);
+        const regionsToRead = selections.slice(0, -1).slice(0, 2);
+        function verified(data, seen) {
+            const matches = extract(data.text);
+            const confirmed = matches.filter(plate => data.confidence >= 70 || (data.confidence >= 45 && seen.has(plate)));
+            if (data.confidence >= 45) matches.forEach(plate => seen.add(plate));
+            return confirmed;
+        }
         if (guided) {
-            // The viewfinder already limits the scene to the plate. Try layouts for both plate shapes.
-            const frame = selections[selections.length-1];
-            for (const [mode, enhance] of [['6',false], ['7',true], ['6','adaptive']]) {
-                const plates = extract(await recognize(prepare(image, frame, 0, enhance), mode));
-                if (plates.length) return plates;
+            const seen = new Set();
+            for (const [mode, enhance] of [['6',false], ['7','adaptive']]) {
+                const data = await recognize(prepare(image, guide, 0, enhance), mode);
+                const confirmed = verified(data, seen);
+                if (confirmed.length) return confirmed;
             }
+            // Search outside the guide early, while there is still time to read that crop.
+            const outside = regions(image, null, true).filter(region => !regionsToRead.some(candidate => {
+                const overlapX = Math.min(candidate.x+candidate.width, region.x+region.width)-Math.max(candidate.x, region.x);
+                const overlapY = Math.min(candidate.y+candidate.height, region.y+region.height)-Math.max(candidate.y, region.y);
+                return overlapX > 0 && overlapY > 0 && overlapX*overlapY > .6*region.width*region.height;
+            }));
+            regionsToRead.splice(1, 0, ...outside.slice(0,2));
         }
-        async function readRegions(candidates, cameraFallback = false) {
-            for (const region of candidates) {
-                for (const angle of [0, 10, -10]) {
-                    if (cameraFallback) {
-                        const mode = region.width/region.height > 3 ? '7' : '6';
-                        const plates = extract(await recognize(prepare(image,region,angle,'adaptive'),mode));
-                        if (plates.length) return plates;
-                    }
-                    const text = await recognize(prepare(image, region, angle, true));
-                    const plates = extract(text);
-                    if (plates.length) return plates;
-                    // A motorcycle often has the state/district above the rest of the number.
-                    const prefix = text.toUpperCase().split(/\n/).map(line => line.replace(/[^A-Z0-9]/g,''))
-                        .find(line => /^[A-Z]{2}[0-9]{2}[A-Z]{0,2}$/.test(line));
-                    if (!prefix || region.width/region.height > 3.2) continue;
-                    const lower = {x:region.x+region.width*.18,y:region.y+region.height*.42,
-                        width:region.width*.72,height:region.height*.5};
-                    const tail = (await recognize(prepare(image,lower), '7')).replace(/[^A-Z0-9]/g,'');
-                    // Read an ambiguous leading glyph independently rather than guessing a letter.
-                    let corrected = tail;
-                    if (/^[1I][0-9]{4}$/.test(tail)) {
-                        const first = {x:region.x+region.width*.21,y:region.y+region.height*.5,
-                            width:region.width*.195,height:region.height*.41};
-                        const letter = (await recognize(prepare(image,first),'13','ABCDEFGHIJKLMNOPQRSTUVWXYZ')).trim();
-                        if (/^[A-Z]$/.test(letter)) corrected = letter+tail.slice(1);
-                    }
-                    const combined = extract(prefix+corrected);
-                    if (combined.length) return combined;
-                }
-            }
-            return [];
-        }
-        const initial = await readRegions(selections);
-        if (initial.length || !guided) return initial;
+        regionsToRead.push(guided ? guide : fullFrame);
+        const candidates = regionsToRead.map(region => ({region, seen:new Set()}));
+        const angles = [0, 10, -10];
+        const attempts = guided
+            ? angles.flatMap(angle => candidates.map(candidate => ({...candidate, angle})))
+            : candidates.flatMap(candidate => angles.map(angle => ({...candidate, angle})));
+        for (const {region, seen, angle} of attempts) {
+            if (!remaining) return [];
+            const broad = region === guide || region === fullFrame;
+            const mode = guided && !broad ? (region.width/region.height > 3 ? '7' : '6') : '11';
+            const data = await recognize(prepare(image, region, angle, guided ? 'adaptive' : true), mode);
+            const confirmed = verified(data, seen);
+            if (confirmed.length) return confirmed;
 
-        // A plate near the edge of the guide can be clipped. Retry on the original frame.
-        const wholeFrame = {x:0, y:0, width:image.width, height:image.height};
-        const nearby = regions(image, null, true);
-        return readRegions([...nearby, wholeFrame], true);
+            // Check the lower row separately only when the upper row was actually read.
+            const prefix = data.text.toUpperCase().split(/\n/).map(line => line.trim())
+                .find(line => /^[A-Z]{2}[0-9]{2}[A-Z]{0,2}$/.test(line));
+            if (!prefix || data.confidence < 30 || broad || region.width/region.height > 3.2 || !remaining) continue;
+            const lower = {x:region.x+region.width*.18,y:region.y+region.height*.42,
+                width:region.width*.72,height:region.height*.5};
+            const lowerData = await recognize(prepare(image,lower), '7');
+            let tail = lowerData.text.trim();
+            if (lowerData.confidence >= 45 && /^[1I][0-9]{4}$/.test(tail) && remaining) {
+                const first = {x:region.x+region.width*.21,y:region.y+region.height*.5,
+                    width:region.width*.195,height:region.height*.41};
+                const letter = (await recognize(prepare(image,first),'13','ABCDEFGHIJKLMNOPQRSTUVWXYZ')).text.trim();
+                if (!/^[A-Z]$/.test(letter)) continue;
+                tail = letter+tail.slice(1);
+            } else if (lowerData.confidence < 55) {
+                continue;
+            }
+            const combined = extract(prefix+tail);
+            if (combined.length) return combined;
+        }
+        return [];
     }
     window.ConnectraPlateImage = {regions, prepare, read};
 })();

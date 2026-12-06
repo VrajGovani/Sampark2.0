@@ -18,7 +18,7 @@
         <button id="scan-manual" type="button" class="mt-4 min-h-11 text-sm font-semibold text-indigo-700 hover:underline">Enter number manually instead</button>
     </div>
 </dialog>
-<script src="/static/js/plate-image.js"></script>
+<script src="/static/js/plate-image.js?v=2"></script>
 <script>
 (() => {
     const dialog = document.getElementById('plate-scanner');
@@ -39,16 +39,35 @@
     const capture = document.getElementById('scan-capture');
     let cameraRequest = 0;
     let generation = 0, worker = null, imageURL = null, enginePromise = null, busy = false;
+    let stopScan = null;
     const plateFormat = /^(?:[A-Z]{2}(?:[0-9]{2}[A-Z]{0,3}|[0-9][A-Z]{1,3})(?!0+$)[0-9]{1,4}|[0-9]{2}BH(?!0000)[0-9]{4}[A-Z]{1,2})$/;
     function extractPlates(text) {
-        const compact = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
         const states = new Set(['AN','AP','AR','AS','BR','CG','CH','DD','DL','DN','GA','GJ','HP','HR','JH','JK','KA','KL','LA','LD','MH','ML','MN','MP','MZ','NL','OD','OR','PB','PY','RJ','SK','TN','TR','TS','UA','UK','UP','UT','WB']);
         const digits = value => value.replace(/[OQDISBZ]/g, char => ({O:'0',Q:'0',D:'0',I:'1',S:'5',B:'8',Z:'2'})[char]);
-        const corrected = [...compact.matchAll(/([A-Z]{2})([0-9OQDI]{2})([A-Z]{0,3})([0-9OQDISBZ]{1,4})(?![0-9])/g)]
-            .filter(match => states.has(match[1]) && /[0-9]/.test(match[4]))
-            .map(match => match[1] + digits(match[2]) + match[3] + digits(match[4]));
-        const matches = compact.match(/[0-9]{2}BH[0-9]{4}[A-Z]{1,2}|[A-Z]{2}(?:[0-9]{2}[A-Z]{0,3}|[0-9][A-Z]{1,3})[0-9]{1,4}(?![0-9])/g) || [];
-        return [...new Set([...corrected, ...matches].filter(value => plateFormat.test(value) && (states.has(value.slice(0,2)) || /^[0-9]{2}BH/.test(value))))].slice(0, 5);
+        const lines = text.toUpperCase().split(/\r?\n/)
+            .map(line => line.trim().replace(/^IND\b\s*/, '').replace(/[\s-]/g, ''))
+            .filter(Boolean);
+        const matches = new Set();
+        function addCandidate(value) {
+            if (/^[0-9]{2}BH[0-9]{4}[A-Z]{1,2}$/.test(value) && plateFormat.test(value)) {
+                matches.add(value);
+                return;
+            }
+            // Automatic suggestions need all four serial digits. Manual entry also accepts shorter plates.
+            const parts = /^([A-Z]{2})([0-9OQDI]{2})([A-Z]{0,3})([0-9OQDISBZ]{4})$/.exec(value)
+                || /^([A-Z]{2})([0-9])([A-Z]{1,3})([0-9OQDISBZ]{4})$/.exec(value);
+            if (!parts || !states.has(parts[1]) || (parts[4].match(/[0-9]/g) || []).length < 3) return;
+            const plate = parts[1] + digits(parts[2]) + parts[3] + digits(parts[4]);
+            if (plateFormat.test(plate)) matches.add(plate);
+        }
+        lines.forEach((line, index) => {
+            addCandidate(line);
+            const next = lines[index+1];
+            if (next && (/^[A-Z]{2}[0-9OQDI]{1,2}[A-Z]{0,3}$/.test(line) || /^[0-9]{2}BH$/.test(line))) {
+                addCandidate(line+next);
+            }
+        });
+        return [...matches];
     }
     function setBusy(value) {
         busy = value;
@@ -115,6 +134,8 @@
     }
     function cancel() {
         generation++;
+        stopScan?.();
+        stopScan = null;
         stopCamera();
         if (worker) { worker.terminate().catch(() => {}); worker = null; }
         setBusy(false);
@@ -126,6 +147,7 @@
         review.hidden = true; candidates.replaceChildren(); result.value = ''; progress.removeAttribute('value');
         status.textContent = 'Take a close-up photo or upload one. Photos stay on your device. The first scan needs an internet connection to download the recognition engine.';
         dialog.showModal();
+        loadEngine().catch(() => {});
     });
     document.getElementById('close-plate-scanner').addEventListener('click', () => dialog.close());
     document.getElementById('scan-manual').addEventListener('click', () => { dialog.close(); search.focus(); });
@@ -137,7 +159,7 @@
         if (!enginePromise) enginePromise = new Promise((resolve, reject) => {
             const script = document.createElement('script');
             script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js';
-            const timeout = setTimeout(() => { script.remove(); enginePromise = null; reject(new Error('engine')); }, 30000);
+            const timeout = setTimeout(() => { script.remove(); enginePromise = null; reject(new Error('engine')); }, 15000);
             script.onload = () => { clearTimeout(timeout); if (window.Tesseract) resolve(window.Tesseract); else { enginePromise = null; reject(new Error('engine')); } };
             script.onerror = () => { clearTimeout(timeout); script.remove(); enginePromise = null; reject(new Error('engine')); };
             document.head.append(script);
@@ -153,7 +175,17 @@
         review.hidden = true; candidates.replaceChildren(); releaseImage(); setBusy(true); progress.removeAttribute('value');
         status.textContent = 'Preparing your photo…';
         let localWorker = null;
-        const timeout = setTimeout(() => { if (job === generation) { cancel(); status.textContent = 'This scan took too long. Try a smaller, closer photo or enter the number manually.'; } }, 90000);
+        let timeout;
+        let finished = false;
+        const interrupted = new Promise((_, reject) => {
+            stopScan = () => reject(new Error('cancelled'));
+        });
+        const deadline = (work, seconds) => {
+            const elapsed = new Promise((_, reject) => {
+                timeout = setTimeout(() => reject(new Error('timeout')), seconds*1000);
+            });
+            return Promise.race([work, interrupted, elapsed]).finally(() => clearTimeout(timeout));
+        };
         try {
             let image = source;
             if (file) {
@@ -170,29 +202,46 @@
             preview.src = imageTools.prepare(image, selection || regions[0]).toDataURL('image/jpeg',.85);
             preview.hidden = false;
             status.textContent = 'Loading the plate reader. The first scan can take a little longer…';
-            const engine = await loadEngine();
-            if (job !== generation) return;
-            localWorker = await engine.createWorker('eng', 1, {
+            let abandoned = false;
+            const starting = loadEngine().then(engine => engine.createWorker('eng', 1, {
                 workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/worker.min.js',
-                corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0',
-                logger: update => { if (job === generation && update.status === 'recognizing text') { progress.value = Math.round(update.progress * 100); status.textContent = 'Reading the plate number…'; } }
+                corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@6.0.0'
+            })).then(created => {
+                if (abandoned || job !== generation) created.terminate().catch(() => {});
+                return created;
             });
+            try {
+                localWorker = await deadline(starting, 15);
+            } catch (error) {
+                abandoned = true;
+                throw error;
+            }
             if (job !== generation) return;
             worker = localWorker;
-            const plates = await imageTools.read(worker,image,regions,extractPlates,() => job === generation, Boolean(selection));
+            status.textContent = 'Reading the plate number…';
+            const plates = await deadline(imageTools.read(worker,image,regions,extractPlates,
+                () => !finished && job === generation, Boolean(selection)), 8);
             if (job !== generation) return;
             result.value = plates[0] || '';
             review.hidden = false;
             status.textContent = plates.length ? 'Plate detected. Check every letter and digit before using it.' : 'We couldn’t read the whole plate. Take another photo with the plate filling the frame, or enter the number below.';
             plates.slice(1).forEach(plate => { const button = document.createElement('button'); button.type = 'button'; button.className = 'min-h-11 rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm'; button.textContent = plate; button.addEventListener('click', () => { result.value = plate; result.focus(); }); candidates.append(button); });
             result.focus();
-        } catch {
-            if (job === generation) { status.textContent = 'The photo could not be read. Check your connection, try a JPG/PNG photo, or enter the plate manually.'; }
+        } catch (error) {
+            if (job === generation) {
+                status.textContent = error.message === 'timeout'
+                    ? (localWorker ? 'Couldn’t read the plate in time. Try a closer photo or enter the number manually.' : 'The plate reader took too long to load. Try again or enter the number manually.')
+                    : 'The photo could not be read. Check your connection, try a JPG/PNG photo, or enter the plate manually.';
+            }
         } finally {
+            finished = true;
             clearTimeout(timeout);
-            if (localWorker) await localWorker.terminate().catch(() => {});
+            if (localWorker) localWorker.terminate().catch(() => {});
             if (worker === localWorker) worker = null;
-            if (job === generation) setBusy(false);
+            if (job === generation) {
+                stopScan = null;
+                setBusy(false);
+            }
         }
     }
     uploadFile.addEventListener('change', () => scan(uploadFile.files[0]));
