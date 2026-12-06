@@ -1,11 +1,15 @@
 /* Local image preparation for the plate scanner. No photos leave the browser. */
 (() => {
-    function regions(image) {
-        const scale = Math.min(1, 900 / Math.max(image.width, image.height));
+    function regions(image, area = null) {
+        const {x: offsetX, y: offsetY, width: areaWidth, height: areaHeight} = area || {
+            x:0, y:0, width:image.width, height:image.height
+        };
+        const scale = Math.min(1, 900 / Math.max(areaWidth, areaHeight));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+        canvas.width = Math.max(1, Math.round(areaWidth * scale));
+        canvas.height = Math.max(1, Math.round(areaHeight * scale));
         const ctx = canvas.getContext('2d', {willReadFrequently: true});
-        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, offsetX, offsetY, areaWidth, areaHeight, 0, 0, canvas.width, canvas.height);
         const {data} = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const width = canvas.width, height = canvas.height;
         const mask = new Uint8Array(width * height), queue = new Int32Array(mask.length);
@@ -25,9 +29,10 @@
                 for (const n of neighbors) if (n >= 0 && mask[n]) { mask[n] = 0; queue[tail++] = n; }
             }
             const w = right-left+1, h = bottom-top+1, ratio = w/h, fill = tail/(w*h);
-            if (w < 45 || h < 15 || ratio < 1.2 || ratio > 6 || fill < .3 || w*h > width*height*.15) continue;
+            const maximumArea = area ? .9 : .15;
+            if (w < 45 || h < 15 || ratio < 1.2 || ratio > 6 || fill < .3 || w*h > width*height*maximumArea) continue;
             const pad = Math.round(h*.12);
-            found.push({x: Math.max(0,left-pad)/scale, y: Math.max(0,top-pad)/scale,
+            found.push({x: offsetX+Math.max(0,left-pad)/scale, y: offsetY+Math.max(0,top-pad)/scale,
                 width: Math.min(width-left+pad,w+pad*2)/scale, height: Math.min(height-top+pad,h+pad*2)/scale,
                 score: fill * Math.sqrt(tail)});
         }
@@ -57,7 +62,7 @@
         }
         return canvas;
     }
-    async function read(worker, image, selections, extract, active, report) {
+    async function read(worker, image, selections, extract, active, guided = false) {
         const recognize = async (canvas, mode = '11', whitelist = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') => {
             if (!active()) throw new Error('cancelled');
             await worker.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: mode});
@@ -65,8 +70,15 @@
             if (!active()) throw new Error('cancelled');
             return data.text;
         };
-        for (const [index, region] of selections.entries()) {
-            report(index, selections.length);
+        if (guided) {
+            // The viewfinder already limits the scene to the plate. Try layouts for both plate shapes.
+            const frame = selections[selections.length-1];
+            for (const [mode, enhance] of [['6',false], ['7',true]]) {
+                const plates = extract(await recognize(prepare(image, frame, 0, enhance), mode));
+                if (plates.length) return plates;
+            }
+        }
+        for (const region of selections) {
             for (const angle of [0, 10, -10]) {
                 const text = await recognize(prepare(image, region, angle, true));
                 const plates = extract(text);
