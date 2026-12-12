@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}My Alerts - Connectra{% endblock %}
+
+{% block content %}
+<section class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-12" aria-labelledby="alerts-title">
+    <header class="rounded-3xl bg-slate-950 bg-gradient-to-br from-slate-950 to-indigo-950 px-6 py-7 text-white shadow-sm sm:px-9 sm:py-10">
+        <div class="grid h-11 w-11 place-items-center rounded-2xl bg-indigo-400/20 text-indigo-200">
+            <i data-lucide="bell-ring" class="h-5 w-5" aria-hidden="true"></i>
+        </div>
+        <h1 id="alerts-title" class="mt-4 text-3xl font-extrabold tracking-tight sm:text-4xl">My Alerts</h1>
+        <p class="mt-2 max-w-lg text-sm leading-6 text-slate-300 sm:text-base">Track the parking and safety alerts you send or receive, including replies from vehicle owners.</p>
+    </header>
+
+    <nav aria-label="Alert history" class="my-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 sm:max-w-sm">
+        {% for key, label, icon in [('received', 'Received', 'inbox'), ('sent', 'Sent', 'send')] %}
+        <a href="/alerts?tab={{ key }}" {% if tab == key %}aria-current="page"{% endif %}
+           class="flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold {{ 'bg-indigo-100 text-indigo-900' if tab == key else 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            <i data-lucide="{{ icon }}" class="h-4 w-4" aria-hidden="true"></i>{{ label }}
+        </a>
+        {% endfor %}
+    </nav>
+
+    {% if alerts %}
+    <ol class="space-y-3" aria-label="{{ 'Received' if tab == 'received' else 'Sent' }} alerts">
+        {% for alert, vehicle_number in alerts %}
+        <li class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:px-6">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="break-all rounded-md bg-slate-100 px-2.5 py-1 font-mono text-sm font-bold text-slate-900">{{ vehicle_number }}</span>
+                {% if alert.is_resolved %}
+                <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">Resolved</span>
+                {% elif alert.owner_response %}
+                <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">{{ 'Reply sent' if tab == 'received' else 'Owner replied' }}</span>
+                {% else %}
+                <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">{{ 'Needs attention' if tab == 'received' else 'Sent' }}</span>
+                {% endif %}
+            </div>
+            <h2 class="mt-3 break-words text-lg font-bold text-slate-900">{{ alert.reason }}</h2>
+            {% if alert.created_at %}<time datetime="{{ alert.created_at.isoformat() }}Z" class="alert-local-time text-sm text-slate-600">{{ alert.created_at.strftime('%d %b %Y, %H:%M') }} UTC</time>{% endif %}
+            {% if alert.message %}<p class="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{{ alert.message }}</p>{% endif %}
+            {% if alert.owner_response %}
+            <div class="mt-4 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
+                <p class="font-bold">{{ 'Latest reply' if tab == 'received' else 'Owner’s reply' }}</p>
+                <p class="mt-1 whitespace-pre-wrap break-words leading-6">{{ alert.owner_response }}</p>
+            </div>
+            {% endif %}
+            {% if tab == 'received' and not alert.is_resolved %}
+            <details class="mt-3 border-t border-slate-100 pt-1">
+                <summary class="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-indigo-700">Reply or resolve</summary>
+                <form action="/alerts/{{ alert.id }}/reply" method="post" class="space-y-3">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <label for="reply-{{ alert.id }}" class="block text-sm font-semibold">Reply to sender</label>
+                    <textarea id="reply-{{ alert.id }}" name="reply" maxlength="200" rows="2" class="w-full rounded-lg border border-slate-300 p-2" placeholder="For example, I’ll move the car now."></textarea>
+                    <div class="flex flex-wrap gap-2">
+                        <button class="min-h-11 rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white">Send reply</button>
+                        <button name="resolve" value="true" class="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-semibold">Mark resolved</button>
+                    </div>
+                </form>
+            </details>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% else %}
+    <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center sm:p-12">
+        <i data-lucide="inbox" class="mx-auto h-7 w-7 text-indigo-600" aria-hidden="true"></i>
+        <h2 class="mt-3 text-lg font-bold text-slate-900">{{ 'No alerts on this page' if page > 1 else 'No received alerts yet' if tab == 'received' else 'No sent alerts yet' }}</h2>
+        {% if page == 1 %}
+        <p class="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-600">{{ 'Alerts people send about your vehicles will appear here.' if tab == 'received' else 'When you alert a vehicle owner, you can come back here to check for a reply.' }}</p>
+        <a href="{{ '/dashboard' if tab == 'received' else '/search' }}" class="mt-4 inline-flex min-h-11 items-center rounded-xl bg-indigo-50 px-4 text-sm font-bold text-indigo-800 hover:bg-indigo-100">{{ 'My vehicles' if tab == 'received' else 'Find a vehicle' }}</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if page > 1 or has_more %}
+    <nav aria-label="Alert history pages" class="mt-5 flex items-center justify-between gap-3 text-sm font-semibold text-slate-700">
+        {% if page > 1 %}<a href="/alerts?tab={{ tab }}&amp;page={{ page - 1 }}" class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 hover:bg-slate-50">Newer alerts</a>{% endif %}
+        <span class="grow text-center">Page {{ page }}</span>
+        {% if has_more %}<a href="/alerts?tab={{ tab }}&amp;page={{ page + 1 }}" class="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 hover:bg-slate-50">Older alerts</a>{% endif %}
+    </nav>
+    {% endif %}
+</section>
+<script>
+    const alertTime = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'});
+    document.querySelectorAll('.alert-local-time').forEach(time => {
+        const date = new Date(time.dateTime);
+        if (!Number.isNaN(date.getTime())) time.textContent = alertTime.format(date);
+    });
+</script>
+{% endblock %}

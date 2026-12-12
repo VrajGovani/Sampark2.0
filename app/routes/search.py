@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import OwnerEmailAttempt, Vehicle, SearchLog, VehicleAlert
+from ..models import OwnerEmailAttempt, Vehicle, SearchLog, VehicleAlert, VehicleShare
 from ..auth import PLATE_HELP, get_current_user, clean_vehicle_number, valid_vehicle_number
 from ..templates_engine import templates
 from ..voice import initiate_masked_call
@@ -396,6 +396,9 @@ def api_send_alert(
         )
 
     queue_notification(background_tasks, db, vehicle.owner, 'alert')
+    for share in db.query(VehicleShare).filter_by(vehicle_id=vehicle.id, accepted=True):
+        if share.user_id != current_user.id:
+            queue_notification(background_tasks, db, share.member, 'alert')
     email_status = dispatch_owner_email(db, current_user.id, vehicle, message, request,
                                         reason=reason, sender_phone=sender_contact_info or "")
 

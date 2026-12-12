@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Shared vehicles - Connectra{% endblock %}
+{% block content %}
+<section class="mx-auto w-full max-w-3xl space-y-6 px-4 py-8 sm:px-6" aria-labelledby="sharing-title">
+    <header>
+        <a href="/dashboard" class="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 hover:underline">Back to My vehicles</a>
+        <h1 id="sharing-title" class="text-3xl font-extrabold tracking-tight text-slate-950">Shared vehicles</h1>
+        <p class="mt-2 text-slate-600">Invite someone you trust to see and respond to parking and safety alerts for your vehicle.</p>
+    </header>
+
+    <section class="space-y-3 rounded-2xl border border-slate-200 bg-white p-5" aria-labelledby="incoming-title">
+        <h2 id="incoming-title" class="text-lg font-bold text-slate-900">Shared with me</h2>
+        {% for share in incoming %}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+            <div>
+                <p class="font-mono font-bold text-slate-900">{{ share.vehicle.vehicle_number }}</p>
+                <p class="text-sm text-slate-600">{{ 'Shared by' if share.accepted else 'Invited by' }} {{ share.vehicle.owner.name }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                {% if share.accepted %}
+                <a href="/alerts" class="inline-flex min-h-11 items-center rounded-lg bg-indigo-50 px-3 text-sm font-semibold text-indigo-800">View alerts</a>
+                {% else %}
+                <form action="/vehicle-sharing/{{ share.vehicle_id }}/accept" method="post">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button class="min-h-11 rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white hover:bg-indigo-800">Accept invitation</button>
+                </form>
+                {% endif %}
+                <form action="/vehicle-sharing/{{ share.vehicle_id }}/remove/{{ current_user.id }}" method="post">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700">{{ 'Leave' if share.accepted else 'Decline' }}</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+        {% for invitation in email_invites %}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
+            <div><p class="font-mono font-bold">{{ invitation.vehicle.vehicle_number }}</p><p class="text-sm text-slate-600">Invited by {{ invitation.vehicle.owner.name }}</p></div>
+            <div class="flex gap-2">
+                <form action="/vehicle-sharing/{{ invitation.vehicle_id }}/accept" method="post">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <button class="min-h-11 rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white">Accept invitation</button>
+                </form>
+                <form action="/vehicle-sharing/{{ invitation.vehicle_id }}/cancel-email" method="post">
+                    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="email" value="{{ invitation.email }}">
+                    <button class="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold">Decline</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+        {% if not incoming and not email_invites %}
+        <p class="text-sm text-slate-600">Invitations and vehicles shared with you will appear here.</p>
+        {% endif %}
+    </section>
+
+    <section class="space-y-3" aria-labelledby="owned-title">
+        <h2 id="owned-title" class="text-lg font-bold text-slate-900">Share alert access</h2>
+        <p class="text-sm text-slate-600">People with an account can accept under <strong>Shared with me</strong> on this page. New users get an email with a signup link.</p>
+        {% for vehicle in owned %}
+        <article class="rounded-2xl border border-slate-200 bg-white p-5">
+            <h3 class="font-mono font-bold text-slate-900">{{ vehicle.vehicle_number }}</h3>
+            <form action="/vehicle-sharing/{{ vehicle.id }}/invite" method="post" class="mt-3">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <label for="invite-email-{{ vehicle.id }}" class="block text-sm font-semibold">Email address of the person you’re inviting</label>
+                <div class="mt-2 flex flex-col gap-2 sm:flex-row">
+                    <input id="invite-email-{{ vehicle.id }}" type="email" name="email" required maxlength="120" autocomplete="email" class="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3">
+                    <button class="min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-semibold text-white hover:bg-indigo-800">Send invitation</button>
+                </div>
+            </form>
+            {% if vehicle.shares or vehicle.email_invites %}
+            <ul class="mt-4 divide-y divide-slate-200 border-t border-slate-200" aria-label="Alert access for {{ vehicle.vehicle_number }}">
+                {% for share in vehicle.shares %}
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div class="min-w-0 break-words">
+                        <p class="text-sm font-semibold">{{ share.member.name }}</p>
+                        <p class="text-sm text-slate-600">{{ 'Has alert access' if share.accepted else 'Invitation pending' }}</p>
+                    </div>
+                    <form action="/vehicle-sharing/{{ vehicle.id }}/remove/{{ share.user_id }}" method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf }}">
+                        <button class="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-800 hover:bg-red-50">{{ 'Remove access' if share.accepted else 'Cancel invitation' }}</button>
+                    </form>
+                </li>
+                {% endfor %}
+                {% for invitation in vehicle.email_invites %}
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div class="min-w-0 break-words"><p class="text-sm font-semibold">{{ invitation.email }}</p><p class="text-sm text-slate-600">{{ 'Invitation emailed' if invitation.expires_at > now else 'Invitation expired' }}</p></div>
+                    <form action="/vehicle-sharing/{{ vehicle.id }}/cancel-email" method="post">
+                        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="email" value="{{ invitation.email }}">
+                        <button class="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-800 hover:bg-red-50">Cancel invitation</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </article>
+        {% else %}
+        <p class="text-sm text-slate-600">Add a vehicle in My vehicles to share its alerts.</p>
+        {% endfor %}
+    </section>
+</section>
+{% endblock %}

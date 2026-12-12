@@ -57,8 +57,13 @@ def send_account_link_email(recipient: str, link: str, purpose: str, name: str =
         missing = ", ".join(setting for setting, value in (("BREVO_API_KEY", api_key), ("BREVO_FROM_EMAIL", sender)) if not value)
         logger.error("Account email not configured. Set %s in the hosting environment, then redeploy.", missing)
         return False
-    title = {"reset": "Reset your Connectra password", "email": "Confirm your new Connectra email", "verify": "Welcome to Connectra — verify your email"}[purpose]
+    title = {"reset": "Reset your Connectra password", "email": "Confirm your new Connectra email", "verify": "Welcome to Connectra — verify your email", "vehicle_invite": "You’re invited to share vehicle alerts on Connectra"}[purpose]
     html = templates.get_template("emails/account_link.html").render(link=link, purpose=purpose, name=name, title=title)
+    if purpose == "vehicle_invite":
+        instructions = (f"{name} invited you to receive and respond to vehicle alerts. Open the link to sign up with your invited email and enter your mobile number. "
+                        "After verifying your email, choose View invitation and then Accept invitation. The link expires in 7 days.")
+    else:
+        instructions = "This link expires in 30 minutes and can only be used once. If you did not request this, ignore this email."
     try:
         response = httpx.post(
             "https://api.brevo.com/v3/smtp/email",
@@ -68,9 +73,7 @@ def send_account_link_email(recipient: str, link: str, purpose: str, name: str =
                 "to": [{"email": recipient}],
                 "subject": title,
                 "htmlContent": html,
-                "textContent": f"{title}\n\nOpen this link to continue:\n{link}\n\n"
-                               "This link expires in 30 minutes and can only be used once. "
-                               "If you did not request this, ignore this email.",
+                "textContent": f"{title}\n\nOpen this link to continue:\n{link}\n\n{instructions}",
             },
             timeout=10,
         )

@@ -2,8 +2,8 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }}</title></head>
 <body style="margin:0;padding:0;background:#f1f4f9;font-family:Arial,Helvetica,sans-serif;color:#14213b;">
-    {% set heading = "One last step. You're almost there." if purpose == "verify" else ("A fresh start for your password." if purpose == "reset" else "Let's confirm your new email.") %}
-    {% set button = "Verify my email" if purpose == "verify" else ("Reset my password" if purpose == "reset" else "Confirm new email") %}
+    {% set heading = "You’re invited to share vehicle alerts" if purpose == "vehicle_invite" else ("One last step. You're almost there." if purpose == "verify" else ("A fresh start for your password." if purpose == "reset" else "Let's confirm your new email.")) %}
+    {% set button = "Create my account" if purpose == "vehicle_invite" else ("Verify my email" if purpose == "verify" else ("Reset my password" if purpose == "reset" else "Confirm new email")) %}
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ button }} to continue securely. Your link is valid for 30 minutes.</div>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f4f9;"><tr><td align="center" style="padding:36px 16px;">
         <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px;">
@@ -13,10 +13,14 @@
                 <h1 style="margin:0;color:#ffffff;font-size:30px;line-height:1.25;letter-spacing:-0.8px;">{{ heading }}</h1>
             </td></tr>
             <tr><td style="padding:32px;background:#ffffff;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 20px 20px;">
+                {% if purpose == 'vehicle_invite' %}
+                <p style="margin:0 0 26px;color:#475569;font-size:15px;line-height:1.8;"><strong>{{ name }}</strong> invited you to receive and respond to alerts for a vehicle. Open the link, enter your mobile number, and create your account. After verifying your email, select <strong>View invitation</strong>, then <strong>Accept invitation</strong>.</p>
+                {% else %}
                 <p style="margin:0 0 16px;font-size:16px;font-weight:bold;">Hello{% if name %} {{ name }}{% endif %},</p>
                 <p style="margin:0 0 26px;color:#475569;font-size:15px;line-height:1.8;">{% if purpose == "verify" %}Welcome to Connectra. Confirm your email address to finish setting up your account and connect with vehicle owners when it matters.{% elif purpose == "reset" %}We received a request to reset your Connectra password. Use the button below to choose a new password and securely get back to your account.{% else %}You requested to use this email address for your Connectra account. Confirm it below. Your current email will stay active until you complete this step.{% endif %}</p>
+                {% endif %}
                 <table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#4f46e5" style="border-radius:10px;mso-padding-alt:16px 28px;"><a href="{{ link }}" style="display:inline-block;padding:16px 28px;color:#ffffff;font-size:15px;font-weight:bold;text-decoration:none;border-radius:10px;">{{ button }} &rarr;</a></td></tr></table>
-                <p style="margin:22px 0 26px;color:#64748b;font-size:13px;line-height:1.7;">For your security, this link expires in <strong>30 minutes</strong> and can only be used once.</p>
+                <p style="margin:22px 0 26px;color:#64748b;font-size:13px;line-height:1.7;">{% if purpose == 'vehicle_invite' %}Your invitation expires in <strong>7 days</strong>.{% else %}For your security, this link expires in <strong>30 minutes</strong> and can only be used once.{% endif %}</p>
                 <div style="border-top:1px solid #e2e8f0;padding-top:22px;">
                     <p style="margin:0 0 10px;color:#64748b;font-size:12px;line-height:1.7;">Button not working? Copy and paste this link into your browser:</p>
                     <p style="margin:0;font-size:12px;line-height:1.7;word-break:break-all;overflow-wrap:anywhere;"><a href="{{ link }}" style="color:#4338ca;">{{ link }}</a></p>

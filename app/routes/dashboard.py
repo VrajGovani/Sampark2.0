@@ -1,15 +1,21 @@
 import io
+import secrets
 import qrcode
+from datetime import datetime, timedelta
 from typing import Optional
-from fastapi import APIRouter, Request, Depends, Form, responses, status, Response, HTTPException
+from fastapi import APIRouter, Request, Depends, Form, Query, responses, status, Response, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from ..database import get_db
-from ..models import UnreadChat, Vehicle, SearchLog, VehicleAlert
+from ..models import UnreadChat, User, Vehicle, SearchLog, VehicleAlert, VehicleShare, VehicleEmailInvite, vehicle_alert_access
 from urllib.parse import urlencode
 from ..auth import PLATE_HELP, require_login, clean_vehicle_number, get_current_user, valid_vehicle_number
 from ..templates_engine import templates
-from ..account_security import public_base_url
+from ..account_security import allow_attempt, check_form, public_base_url, token_digest, valid_email
+from ..email_service import send_account_link_email
+from .account import page as protected_page
 
 router = APIRouter()
 
@@ -26,8 +32,6 @@ def dashboard_view(
     # Fetch recent lookup logs and urgent alerts for all vehicles owned by this user
     vehicle_ids = [v.id for v in vehicles]
     recent_alerts = []
-    active_alerts = []
-    all_vehicle_alerts = []
 
     if vehicle_ids:
         # Search lookups
@@ -35,12 +39,11 @@ def dashboard_view(
             SearchLog.vehicle_id.in_(vehicle_ids)
         ).order_by(SearchLog.created_at.desc()).limit(10).all()
 
-        # Urgent vehicle alerts
-        all_vehicle_alerts = db.query(VehicleAlert).filter(
-            VehicleAlert.vehicle_id.in_(vehicle_ids)
-        ).order_by(VehicleAlert.created_at.desc()).limit(20).all()
-
-        active_alerts = [a for a in all_vehicle_alerts if not a.is_resolved]
+    active_alerts = db.query(VehicleAlert).join(VehicleAlert.vehicle).filter(
+        vehicle_alert_access(current_user.id), VehicleAlert.is_resolved.is_(False)
+    ).order_by(VehicleAlert.created_at.desc()).limit(20).all()
+    pending_shares = db.query(VehicleShare).filter_by(user_id=current_user.id, accepted=False).count()
+    pending_shares += VehicleEmailInvite.pending_for(db, current_user.email).count()
 
     error = request.query_params.get("error")
     success = request.query_params.get("success")
@@ -53,11 +56,48 @@ def dashboard_view(
             "vehicles": vehicles,
             "recent_alerts": recent_alerts,
             "active_alerts": active_alerts,
-            "all_vehicle_alerts": all_vehicle_alerts,
+            "pending_shares": pending_shares,
+            "new_vehicle": next((v for v in vehicles if v.vehicle_number == request.query_params.get("added")), None),
             "error": error,
             "success": success
         }
     )
+
+@router.get("/alerts")
+def my_alerts(request: Request, tab: str = "received", page: int = Query(1, ge=1, le=100000),
+              db: Session = Depends(get_db)):
+    current_user = require_login(request, db)
+    tab = "sent" if tab == "sent" else "received"
+    scope = VehicleAlert.sender_id == current_user.id if tab == "sent" else vehicle_alert_access(current_user.id)
+    page_size = 20
+    alerts = (db.query(VehicleAlert, Vehicle.vehicle_number).join(VehicleAlert.vehicle)
+              .filter(scope).order_by(VehicleAlert.created_at.desc(), VehicleAlert.id.desc())
+              .offset((page - 1) * page_size).limit(page_size + 1).all())
+    return protected_page(request, "alerts.html", current_user, tab=tab, page=page,
+                          alerts=alerts[:page_size], has_more=len(alerts) > page_size and page < 100000,
+                          success=request.query_params.get("success"))
+
+
+@router.post("/alerts/{alert_id}/reply")
+def reply_from_history(alert_id: int, request: Request, csrf: str = Form(...),
+                       reply: str = Form("", max_length=200), resolve: bool = Form(False),
+                       db: Session = Depends(get_db)):
+    user = require_login(request, db)
+    check_form(request, csrf, user)
+    alert = db.query(VehicleAlert).join(VehicleAlert.vehicle).filter(
+        VehicleAlert.id == alert_id, vehicle_alert_access(user.id)
+    ).first()
+    if not alert:
+        raise HTTPException(404, "Alert not found")
+    reply = reply.strip()
+    if not reply and not resolve:
+        raise HTTPException(400, "Enter a reply or mark the alert resolved.")
+    if reply:
+        alert.owner_response = reply
+    if resolve:
+        alert.is_resolved = True
+    db.commit()
+    return responses.RedirectResponse("/alerts?success=" + ("Alert+resolved" if resolve else "Reply+sent"), status_code=303)
 
 @router.post("/dashboard/alert/resolve/{alert_id}")
 def resolve_alert(
@@ -68,7 +108,7 @@ def resolve_alert(
     current_user = require_login(request, db)
     alert = db.query(VehicleAlert).join(Vehicle).filter(
         VehicleAlert.id == alert_id,
-        Vehicle.user_id == current_user.id
+        vehicle_alert_access(current_user.id)
     ).first()
 
     if alert:
@@ -102,7 +142,7 @@ def get_live_alerts(
     unresolved_alerts = (
         db.query(VehicleAlert, Vehicle.vehicle_number)
         .join(VehicleAlert.vehicle)
-        .filter(Vehicle.user_id == current_user.id, VehicleAlert.is_resolved.is_(False))
+        .filter(vehicle_alert_access(current_user.id), VehicleAlert.is_resolved.is_(False))
         .order_by(VehicleAlert.created_at.desc())
         .limit(5).all()
     )
@@ -139,7 +179,7 @@ def api_resolve_alert(
 
     alert = db.query(VehicleAlert).join(Vehicle).filter(
         VehicleAlert.id == alert_id,
-        Vehicle.user_id == current_user.id
+        vehicle_alert_access(current_user.id)
     ).first()
 
     if alert:
@@ -153,7 +193,7 @@ def api_resolve_alert(
 def api_respond_alert(
     request: Request,
     alert_id: int = Form(...),
-    response_text: str = Form(...),
+    response_text: str = Form(..., min_length=1, max_length=200),
     mark_resolved: bool = Form(False),
     db: Session = Depends(get_db)
 ):
@@ -166,7 +206,7 @@ def api_respond_alert(
 
     alert = db.query(VehicleAlert).join(Vehicle).filter(
         VehicleAlert.id == alert_id,
-        Vehicle.user_id == current_user.id
+        vehicle_alert_access(current_user.id)
     ).first()
 
     if alert:
@@ -184,19 +224,132 @@ def api_check_alert_status(
     request: Request,
     db: Session = Depends(get_db)
 ):
-    """
-    Public live polling endpoint for the searcher: shows when owner replies or resolves alert!
-    """
-    alert = db.query(VehicleAlert).filter(VehicleAlert.id == alert_id).first()
-    if not alert:
-        return {"found": False}
-
-    return {
+    current_user = get_current_user(request, db)
+    alert = None
+    if current_user:
+        alert = db.query(VehicleAlert).join(VehicleAlert.vehicle).filter(
+            VehicleAlert.id == alert_id,
+            (VehicleAlert.sender_id == current_user.id) | vehicle_alert_access(current_user.id),
+        ).first()
+    payload = {
         "found": True,
         "id": alert.id,
         "is_resolved": alert.is_resolved,
         "owner_response": alert.owner_response or ""
-    }
+    } if alert else {"found": False}
+    return responses.JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+@router.get("/vehicle-sharing")
+def vehicle_sharing(request: Request, db: Session = Depends(get_db)):
+    user = require_login(request, db)
+    owned = db.query(Vehicle).filter_by(user_id=user.id).order_by(Vehicle.vehicle_number).all()
+    incoming = db.query(VehicleShare).filter_by(user_id=user.id).all()
+    return protected_page(request, "vehicle_sharing.html", user, owned=owned, incoming=incoming,
+                          email_invites=VehicleEmailInvite.pending_for(db, user.email).all(), now=datetime.utcnow(),
+                          success=request.query_params.get("success"), error=request.query_params.get("error"))
+
+
+def sharing_redirect(message, field="success"):
+    return responses.RedirectResponse("/vehicle-sharing?" + urlencode({field: message}), status_code=303)
+
+
+@router.post("/vehicle-sharing/{vehicle_id}/invite")
+def invite_driver(vehicle_id: int, request: Request, email: str = Form(..., max_length=120),
+                  csrf: str = Form(...), db: Session = Depends(get_db)):
+    user = require_login(request, db)
+    check_form(request, csrf, user)
+    vehicle = db.query(Vehicle).filter_by(id=vehicle_id, user_id=user.id).first()
+    if not vehicle:
+        raise HTTPException(404, "Vehicle not found")
+    email = email.strip().lower()
+    if not valid_email(email):
+        return sharing_redirect("Enter a valid email address.", "error")
+    member = db.query(User).filter(func.lower(User.email) == email).first()
+    if not member:
+        return invite_by_email(request, db, vehicle, email)
+    if member.id == user.id:
+        return sharing_redirect("Enter someone else’s email address.", "error")
+    if VehicleEmailInvite.pending_for(db, email).filter_by(vehicle_id=vehicle.id).first():
+        return sharing_redirect("They already have an invitation. They can accept it under Shared with me on the Shared vehicles page.", "error")
+    if db.get(VehicleShare, (vehicle.id, member.id)):
+        return sharing_redirect("This person already has an invitation or access.", "error")
+    db.add(VehicleShare(vehicle_id=vehicle.id, user_id=member.id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return sharing_redirect("The invitation could not be created. Refresh and try again.", "error")
+    return sharing_redirect("Invitation ready. Ask them to sign in, open My vehicles → Shared vehicles, and choose Accept invitation under Shared with me.")
+
+
+def invite_by_email(request, db, vehicle, email):
+    if VehicleEmailInvite.pending_for(db, email).filter_by(vehicle_id=vehicle.id).first():
+        return sharing_redirect("An invitation was already emailed to this address. Ask them to check their inbox or spam folder.", "error")
+    try:
+        base_url = public_base_url(request)
+    except HTTPException:
+        return sharing_redirect("Invitation email is temporarily unavailable. Try again later.", "error")
+    vehicle_id, owner_id = vehicle.id, vehicle.user_id
+    if not allow_attempt(db, f"vehicle-invite:{owner_id}", maximum=5, seconds=3600):
+        return sharing_redirect("You’ve reached the email invitation limit. Try again in an hour.", "error")
+    if not allow_attempt(db, f"vehicle-invite-recipient:{email}", maximum=3, seconds=3600):
+        return sharing_redirect("Too many invitations were sent to this address. Try again later.", "error")
+
+    token = secrets.token_urlsafe(32)
+    invitation = VehicleEmailInvite(vehicle_id=vehicle_id, email=email, token_hash=token_digest(token),
+                                    expires_at=datetime.utcnow() + timedelta(days=7))
+    db.merge(invitation)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        return sharing_redirect("The invitation changed. Refresh and try again.", "error")
+    link = base_url + "/register?" + urlencode({"invite": token})
+    if not send_account_link_email(email, link, "vehicle_invite", vehicle.owner.name):
+        db.rollback()
+        return sharing_redirect("We couldn’t send the invitation email. Try again later.", "error")
+    db.commit()
+    return sharing_redirect("Invitation emailed. They’ll open the email, create and verify their account, then select View invitation to accept it.")
+
+
+@router.post("/vehicle-sharing/{vehicle_id}/accept")
+def accept_driver_invite(vehicle_id: int, request: Request, csrf: str = Form(...), db: Session = Depends(get_db)):
+    user = require_login(request, db)
+    check_form(request, csrf, user)
+    updated = db.query(VehicleShare).filter_by(vehicle_id=vehicle_id, user_id=user.id).update({"accepted": True})
+    pending = VehicleEmailInvite.pending_for(db, user.email).filter_by(vehicle_id=vehicle_id)
+    consumed = pending.delete(synchronize_session=False)
+    if not updated and not consumed:
+        raise HTTPException(404, "Invitation not found")
+    if not updated:
+        db.add(VehicleShare(vehicle_id=vehicle_id, user_id=user.id, accepted=True))
+    db.commit()
+    return sharing_redirect("You can now receive and respond to alerts for this vehicle.")
+
+
+@router.post("/vehicle-sharing/{vehicle_id}/remove/{member_id}")
+def remove_driver(vehicle_id: int, member_id: int, request: Request,
+                  csrf: str = Form(...), db: Session = Depends(get_db)):
+    user = require_login(request, db)
+    check_form(request, csrf, user)
+    if user.id != member_id and not db.query(Vehicle.id).filter_by(id=vehicle_id, user_id=user.id).first():
+        raise HTTPException(404, "Shared vehicle not found")
+    db.query(VehicleShare).filter_by(vehicle_id=vehicle_id, user_id=member_id).delete()
+    db.commit()
+    return sharing_redirect("Invitation or shared access removed.")
+
+
+@router.post("/vehicle-sharing/{vehicle_id}/cancel-email")
+def cancel_email_invite(vehicle_id: int, request: Request, email: str = Form(..., max_length=120),
+                        csrf: str = Form(...), db: Session = Depends(get_db)):
+    user = require_login(request, db)
+    check_form(request, csrf, user)
+    if user.email != email and not db.query(Vehicle.id).filter_by(id=vehicle_id, user_id=user.id).first():
+        raise HTTPException(404, "Invitation not found")
+    db.query(VehicleEmailInvite).filter_by(vehicle_id=vehicle_id, email=email).delete()
+    db.commit()
+    return sharing_redirect("Invitation removed.")
+
 
 @router.post("/dashboard/vehicle/add")
 def add_vehicle(
@@ -234,7 +387,7 @@ def add_vehicle(
     db.commit()
 
     return responses.RedirectResponse(
-        url=f"/dashboard?success=Vehicle+{clean_v_num}+added+successfully!",
+        url="/dashboard?" + urlencode({"success": f"Vehicle {clean_v_num} added successfully!", "added": clean_v_num}),
         status_code=status.HTTP_303_SEE_OTHER
     )
 
@@ -327,6 +480,10 @@ def delete_vehicle(
     )
 
 # Windshield Sticker Page
+def sticker_target(request: Request, vehicle_number: str) -> str:
+    return public_base_url(request) + "/search?" + urlencode({"q": vehicle_number})
+
+
 @router.get("/sticker/{vehicle_number}")
 def view_sticker(
     vehicle_number: str,
@@ -348,7 +505,8 @@ def view_sticker(
         "sticker.html",
         {
             "request": request,
-            "vehicle": vehicle
+            "vehicle": vehicle,
+            "sticker_url": sticker_target(request, vehicle.vehicle_number),
         }
     )
 
@@ -367,14 +525,13 @@ def generate_qr(
     if not vehicle:
         raise HTTPException(status_code=404, detail="Vehicle not found")
 
-    base_url = public_base_url(request)
-    target_url = f"{base_url}/search?q={clean_v_num}"
+    target_url = sticker_target(request, clean_v_num)
 
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_M,
         box_size=10,
-        border=2,
+        border=4,
     )
     qr.add_data(target_url)
     qr.make(fit=True)

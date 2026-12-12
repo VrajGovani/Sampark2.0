@@ -75,7 +75,7 @@
         @media (max-width: 479px) {
             .app-nav { gap: .25rem; }
             .app-nav-link { padding-inline: .55rem; font-size: .8125rem; }
-            .app-nav-auth { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+            .app-nav-auth { width: 100%; justify-content: space-between; gap: 0; }
             .app-nav-auth .app-nav-link { padding-inline: .45rem; font-size: .75rem; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -120,6 +120,7 @@
                         <span id="message-badge" aria-hidden="true" class="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-red-600 px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-white {% if not unread_count %}hidden{% endif %}">{{ "99+" if unread_count > 99 else unread_count }}</span>
                         <span id="message-badge-label" class="sr-only" aria-live="polite">{% if unread_count %}{{ unread_count }} unread conversation{% if unread_count != 1 %}s{% endif %}{% endif %}</span>
                     </a>
+                    <a href="/alerts" class="app-nav-link" {% if path == "/alerts" %}aria-current="page"{% endif %}><span><span class="hidden sm:inline">My </span>Alerts</span></a>
                     <a href="/dashboard" class="app-nav-link" {% if path == "/dashboard" or path.startswith("/dashboard/") %}aria-current="page"{% endif %}>
                         <span><span class="hidden min-[380px]:inline">My </span>vehicles</span>
                     </a>

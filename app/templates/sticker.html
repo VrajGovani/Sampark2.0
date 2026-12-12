@@ -1,109 +1,97 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Windshield QR Sticker - {{ vehicle.vehicle_number }}</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Parking sticker · Connectra</title>
     <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 2rem 1rem; background: #f3f5fd; color: #111936; font: 1rem/1.5 system-ui, sans-serif; }
+        main { max-width: 65rem; margin: auto; }
+        h1, h2, p { margin: 0; }
+        a { color: #3730a3; text-underline-offset: .2em; }
+        a:focus-visible, button:focus-visible { outline: 2px solid #4338ca; outline-offset: 4px; }
+        .back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+        .layout { display: grid; gap: 1.75rem; margin-top: 1.25rem; align-items: start; }
+        .instructions h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; letter-spacing: -.055em; }
+        .instructions p { margin-top: .75rem; color: #475569; }
+        .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1.15rem 0; }
+        .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .6rem .9rem; border: 1px solid #c7d2fe; border-radius: .8rem; background: white; color: #3730a3; font: 700 .92rem/1.3 system-ui, sans-serif; cursor: pointer; text-decoration: none; }
+        .button:hover { background: #eef2ff; }
+        .button-primary { background: #4338ca; border-color: #4338ca; color: white; }
+        .button-primary:hover { background: #3730a3; }
+        .instructions .visibility { padding: .75rem 1rem; border: 1px solid #fcd34d; border-radius: .8rem; background: #fffbeb; color: #78350f; }
+        .sticker { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 1rem; align-items: center; padding: clamp(.9rem, 4vw, 1.65rem); border: 2px solid #1e1b4b; border-top: .48rem solid #6366f1; border-radius: 1.25rem; background: #fff; box-shadow: 0 12px 32px #1e1b4b16; }
+        .brand { display: flex; align-items: center; gap: .45rem; color: #1e1b4b; font-size: clamp(.9rem, 4vw, 1.25rem); font-weight: 850; letter-spacing: -.035em; white-space: nowrap; }
+        .brand-mark { display: grid; flex: none; width: 1.65rem; height: 1.65rem; place-items: center; border: 2px solid #4f46e5; border-radius: .5rem; color: #4338ca; font: 850 .95rem/1 system-ui, sans-serif; }
+        .brand-dot { color: #4f46e5; }
+        .sticker h2 { margin-top: .8rem; color: #1e1b4b; font-size: clamp(1.35rem, 5vw, 2.25rem); font-weight: 900; line-height: 1.02; letter-spacing: -.055em; text-wrap: balance; }
+        .sticker p { margin-top: .55rem; color: #334155; font-size: .83rem; line-height: 1.35; }
+        .plate { display: inline-block; margin-top: .75rem; max-width: 100%; padding: .3rem .5rem; border: 1px solid #a5b4fc; border-radius: .33rem; color: #312e81; font: 800 .84rem/1.2 ui-monospace, monospace; overflow-wrap: anywhere; }
+        figure { min-width: 0; margin: 0; text-align: center; }
+        figure img { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 1px solid #c7d2fe; border-radius: .6rem; background: white; }
+        figcaption { margin-top: .35rem; color: #312e81; font-size: .78rem; font-weight: 800; }
+        @media (min-width: 52rem) {
+            body { padding: 3.5rem 2rem; }
+            .layout { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 2.5rem; align-items: center; }
+        }
         @media print {
-            .no-print {
-                display: none !important;
-            }
-            body {
-                background: white !important;
-                padding: 0 !important;
-            }
-            .sticker-card {
-                border: 2px dashed #94a3b8 !important;
-                box-shadow: none !important;
-                margin: 0 auto !important;
-            }
+            @page { margin: 12mm; }
+            body { margin: 0; padding: 0; background: white; }
+            .no-print { display: none !important; }
+            .layout { display: block; margin: 0; }
+            .sticker { width: 110mm; max-width: 100%; min-height: 55mm; margin: 0 auto; padding: 4mm; gap: 3mm; box-shadow: none; border-radius: 2mm; break-inside: avoid; }
+            .sticker h2 { font-size: 21pt; }
+            .sticker p { font-size: 9pt; }
+            .brand { font-size: 12pt; }
+            figure img { border-radius: 0; }
         }
     </style>
 </head>
-<body class="bg-slate-100 min-h-screen py-10 px-4 flex flex-col items-center justify-center font-sans antialiased">
+<body>
+    <main>
+        <a href="/dashboard" class="back no-print">← Back to My vehicles</a>
+        <div class="layout">
+            <section class="instructions no-print" aria-labelledby="sticker-title">
+                <h1 id="sticker-title">Your parking sticker</h1>
+                <p>When someone scans the QR code, Connectra opens this vehicle’s page so they can alert you about a parking or safety issue. Your phone number stays private.</p>
+                {% if not vehicle.is_active %}<p class="visibility">This vehicle is hidden. <a href="/dashboard">Make it visible</a> before using the sticker.</p>{% endif %}
+                <div class="actions">
+                    <button type="button" class="button button-primary" id="print-sticker">Print Sticker</button>
+                    <a href="{{ sticker_url }}" target="_blank" rel="noopener" class="button" aria-label="Test QR link (opens in a new tab)">Test QR link</a>
+                    <a href="/qr/{{ vehicle.vehicle_number }}" download="connectra-{{ vehicle.vehicle_number }}.png" class="button">Download QR</a>
+                </div>
+                <p>Print at actual size. Place it where the code can be seen from outside without blocking your view.</p>
+                <p id="print-status" role="status" hidden></p>
+            </section>
 
-    <!-- Action Toolbar (Hidden during print) -->
-    <div class="no-print max-w-md w-full mb-6 flex items-center justify-between gap-3">
-        <a href="/dashboard" class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white px-3.5 py-2 rounded-xl shadow-sm border border-slate-200 flex items-center gap-1.5 transition">
-            <i data-lucide="arrow-left" class="w-4 h-4"></i>
-            <span>Back to Dashboard</span>
-        </a>
-
-        <div class="flex items-center gap-2">
-            <button
-                onclick="window.print()"
-                class="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-xl shadow transition flex items-center gap-1.5"
-            >
-                <i data-lucide="printer" class="w-4 h-4"></i>
-                <span>Print Sticker</span>
-            </button>
-            <a
-                href="/qr/{{ vehicle.vehicle_number }}"
-                download="connectra_qr_{{ vehicle.vehicle_number }}.png"
-                class="text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 px-3.5 py-2 rounded-xl shadow-sm border border-slate-200 flex items-center gap-1.5 transition"
-            >
-                <i data-lucide="download" class="w-4 h-4"></i>
-                <span>Download QR</span>
-            </a>
+            <article class="sticker" aria-label="Printable Connectra parking sticker">
+                <div>
+                    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><span>Connectra<span class="brand-dot">.</span></span></div>
+                    <h2>Need me to move?</h2>
+                    <p>Scan with your phone camera to alert the owner.</p>
+                    <span class="plate">{{ vehicle.vehicle_number }}</span>
+                </div>
+                <figure>
+                    <img id="parking-qr" src="/qr/{{ vehicle.vehicle_number }}" alt="QR code for vehicle {{ vehicle.vehicle_number }}" width="420" height="420">
+                    <figcaption>Scan to contact</figcaption>
+                </figure>
+            </article>
         </div>
-    </div>
-
-    <!-- Printable Windshield Sticker (Fits on a standard dash/windshield card) -->
-    <div class="sticker-card bg-white w-full max-w-sm rounded-3xl border-2 border-slate-900 p-6 text-center shadow-2xl relative overflow-hidden">
-        
-        <!-- Top Header: Brand -->
-        <div class="flex items-center justify-center gap-2 mb-3">
-            <div class="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-xs">
-                <i data-lucide="car" class="w-4 h-4"></i>
-            </div>
-            <div class="text-left leading-tight">
-                <span class="text-lg font-black tracking-tight text-slate-900">Connectra<span class="text-indigo-600">.</span></span>
-                <span class="block text-[8px] uppercase tracking-widest text-slate-500 font-bold">Emergency Vehicle Contact</span>
-            </div>
-        </div>
-
-        <p class="text-[11px] font-semibold text-slate-600 mb-4 px-2">
-            Car blocking you or an emergency? Scan this QR code to reach the vehicle owner instantly.
-        </p>
-
-        <!-- QR Code Container -->
-        <div class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 inline-block shadow-inner">
-            <img
-                src="/qr/{{ vehicle.vehicle_number }}"
-                alt="QR Code for {{ vehicle.vehicle_number }}"
-                class="w-48 h-48 mx-auto rounded-lg"
-            />
-        </div>
-
-        <!-- Vehicle License Plate Display -->
-        <div class="mt-5 inline-flex items-center border-2 border-slate-900 bg-amber-300 text-slate-900 font-black rounded-lg overflow-hidden shadow-sm">
-            <div class="bg-blue-800 text-white text-[9px] font-bold px-2 py-1.5 flex flex-col items-center justify-center border-r border-slate-900 leading-none">
-                <span>IND</span>
-            </div>
-            <div class="px-4 py-1 text-base tracking-widest font-mono">
-                {{ vehicle.vehicle_number }}
-            </div>
-        </div>
-
-        <!-- Instructions Footer -->
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[10px] text-slate-400 font-medium">
-            <i data-lucide="scan-line" class="w-3.5 h-3.5 text-indigo-600"></i>
-            <span>Scan with any camera app • No app install required</span>
-        </div>
-    </div>
-
-    <!-- Print instructions (Hidden during print) -->
-    <p class="no-print text-xs text-slate-400 text-center mt-4 max-w-sm">
-        💡 Tip: Print this sticker and place it on your car dashboard or inside corner of your windshield.
-    </p>
-
+    </main>
     <script>
-        lucide.createIcons();
+        document.getElementById('print-sticker').addEventListener('click', async () => {
+            const qr = document.getElementById('parking-qr');
+            const status = document.getElementById('print-status');
+            try {
+                await qr.decode();
+                status.hidden = true;
+                window.print();
+            } catch {
+                status.textContent = 'The QR code failed to load. Refresh this page before printing.';
+                status.hidden = false;
+            }
+        });
     </script>
 </body>
 </html>
-

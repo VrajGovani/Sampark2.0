@@ -18,13 +18,26 @@
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="/vehicle-sharing" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800">
+                <i data-lucide="users" class="h-4 w-4" aria-hidden="true"></i> Shared vehicles{% if pending_shares %} ({{ pending_shares }} pending){% endif %}
+            </a>
             <a href="/" class="text-sm font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-4 py-2 rounded-xl transition flex items-center gap-1.5">
                 <i data-lucide="search" class="w-4 h-4"></i>
                 <span>Search vehicles</span>
             </a>
         </div>
     </div>
+
+    {% if new_vehicle %}
+    <section class="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50 p-5" aria-labelledby="new-sticker-title">
+        <div>
+            <h2 id="new-sticker-title" class="font-bold text-indigo-950">Your parking sticker is ready</h2>
+            <p class="mt-1 text-sm text-indigo-900">Print a QR sticker for {{ new_vehicle.vehicle_number }} so people can reach you about parking or safety.</p>
+        </div>
+        <a href="/sticker/{{ new_vehicle.vehicle_number }}" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800"><i data-lucide="qr-code" class="h-4 w-4" aria-hidden="true"></i> Get parking sticker</a>
+    </section>
+    {% endif %}
 
     <!-- Active Emergency Alerts Banner -->
     {% if active_alerts %}
@@ -230,7 +243,14 @@
                                 {% endif %}
                             </div>
 
-                            <span class="text-xs text-slate-400">Added {{ v.created_at.strftime('%d %b %Y') }}</span>
+                        </div>
+
+                        <div class="flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                            <p class="text-sm text-indigo-950">Put a QR sticker on your vehicle so people can alert you.</p>
+                            <a href="/sticker/{{ v.vehicle_number }}" class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
+                                <i data-lucide="qr-code" class="h-5 w-5" aria-hidden="true"></i>
+                                View &amp; print QR sticker<span class="sr-only"> for {{ v.vehicle_number }}</span>
+                            </a>
                         </div>
 
                         <!-- Editable Contact Details Form -->
@@ -285,13 +305,7 @@
                                 <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
                             </summary>
                             <div class="mt-3 space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                                <section aria-labelledby="sticker-title-{{ v.id }}">
-                                    <h3 id="sticker-title-{{ v.id }}" class="text-sm font-bold text-slate-900">A sticker people can scan</h3>
-                                    <p class="mt-1 text-sm leading-6 text-slate-600">Print a QR code and place it on your vehicle. People can scan it to open your vehicle's contact page without typing the plate number.</p>
-                                    {% if not v.is_active %}<p class="mt-2 text-sm text-amber-800">Make this vehicle visible before sharing your sticker.</p>{% endif %}
-                                    <a href="/sticker/{{ v.vehicle_number }}" class="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"><i data-lucide="qr-code" class="h-4 w-4" aria-hidden="true"></i> View and print sticker</a>
-                                </section>
-                                <section class="border-t border-slate-200 pt-4" aria-labelledby="visibility-title-{{ v.id }}">
+                                <section aria-labelledby="visibility-title-{{ v.id }}">
                                     <h3 id="visibility-title-{{ v.id }}" class="text-sm font-bold text-slate-900">Who can find this vehicle?</h3>
                                     <p id="visibility-help-{{ v.id }}" class="mt-1 text-sm leading-6 text-slate-600">{% if v.is_active %}People can find this vehicle and contact you through Connectra. Hide it to stop searches and new messages. Existing conversations stay readable.{% else %}This vehicle is hidden from searches and cannot receive new messages. Make it visible so people can contact you again.{% endif %}</p>
                                     <form action="/dashboard/vehicle/toggle/{{ v.id }}" method="POST" class="mt-3"><button type="submit" aria-describedby="visibility-help-{{ v.id }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"><i data-lucide="{{ 'eye-off' if v.is_active else 'eye' }}" class="h-4 w-4" aria-hidden="true"></i>{{ 'Hide this vehicle' if v.is_active else 'Make vehicle visible' }}</button></form>

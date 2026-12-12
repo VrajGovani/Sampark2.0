@@ -10,8 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import User, Vehicle, OTPVerification, RegistrationLink, PushSubscription
-from ..account_security import allow_attempt, check_form, form_token, public_base_url, token_digest
+from ..models import User, Vehicle, OTPVerification, RegistrationLink, PushSubscription, VehicleEmailInvite
+from ..account_security import PRIVATE_HEADERS, allow_attempt, check_form, form_token, public_base_url, token_digest
 from ..email_service import send_account_link_email
 from ..auth import (
     ALGORITHM,
@@ -37,12 +37,12 @@ from ..templates_engine import templates
 router = APIRouter()
 
 
-def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200, action="/auth/email-action", signup_complete=False):
+def email_action_page(request: Request, state: str, code: str = "", status_code: int = 200, action="/auth/email-action", signup_complete=False, has_invitation=False):
     csrf, nonce = form_token(request)
     response = templates.TemplateResponse(
         request=request,
         name="email_action.html",
-        context={"state": state, "code": code, "csrf": csrf, "action": action, "signup_complete": signup_complete},
+        context={"state": state, "code": code, "csrf": csrf, "action": action, "signup_complete": signup_complete, "has_invitation": has_invitation},
         status_code=status_code,
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
@@ -120,7 +120,8 @@ def complete_registration_link(request, code, db):
     except IntegrityError:
         db.rollback()
         return email_action_page(request, "invalid", status_code=400)
-    response = email_action_page(request, "verified", signup_complete=True)
+    has_invitation = VehicleEmailInvite.pending_for(db, record.email).first() is not None
+    response = email_action_page(request, "verified", signup_complete=True, has_invitation=has_invitation)
     response.set_cookie("sampark_token", token, httponly=True, secure=request.url.scheme == "https",
                         max_age=30 * 86400, samesite="lax")
     response.delete_cookie(FIREBASE_TOKEN_COOKIE)
@@ -227,7 +228,7 @@ def send_registration_email(request, db, record):
     return False
 
 
-def registration_page(request, vehicle="", next_url="", name="", phone="", email="", error=None, status_code=200):
+def registration_page(request, vehicle="", next_url="", name="", phone="", email="", error=None, status_code=200, invite=""):
     return templates.TemplateResponse(
         request=request,
         name="register.html",
@@ -238,9 +239,11 @@ def registration_page(request, vehicle="", next_url="", name="", phone="", email
             "name": name,
             "phone": phone,
             "email": email,
+            "invite": invite,
             "error": error,
         },
         status_code=status_code,
+        headers=PRIVATE_HEADERS,
     )
 
 
@@ -249,12 +252,29 @@ def register_page(
     request: Request,
     vehicle: Optional[str] = Query(None),
     next: Optional[str] = Query(None),
+    invite: str = Query("", max_length=100),
     db: Session = Depends(get_db),
 ):
-    if get_current_user(request, db):
+    user = get_current_user(request, db)
+    if invite:
+        invitation = registration_invitation(db, invite)
+        if not invitation:
+            return registration_page(request, error="This invitation expired or was cancelled. Ask for a new one.", status_code=400)
+        if user:
+            return responses.RedirectResponse("/vehicle-sharing", status_code=303)
+        if db.query(User.id).filter(User.email == invitation.email).first():
+            return responses.RedirectResponse("/login?next=%2Fvehicle-sharing", status_code=303)
+        return registration_page(request, next_url="/vehicle-sharing", email=invitation.email, invite=invite)
+    if user:
         target = next if is_safe_redirect(next) else "/dashboard"
         return responses.RedirectResponse(url=target, status_code=303)
     return registration_page(request, vehicle or "", next or "", error=request.query_params.get("error"))
+
+
+def registration_invitation(db, invite):
+    return db.query(VehicleEmailInvite).filter_by(token_hash=token_digest(invite)).filter(
+        VehicleEmailInvite.expires_at > datetime.utcnow()
+    ).first()
 
 
 @router.post("/register")
@@ -267,11 +287,19 @@ def register_submit(
     confirm_password: str = Form("", max_length=200),
     vehicle_number: Optional[str] = Form(None),
     next: Optional[str] = Form(None),
+    invite: str = Form("", max_length=100),
     db: Session = Depends(get_db),
 ):
     name = name.strip()
     phone = clean_phone_for_sms(phone)
     email = email.strip().lower()
+    if invite:
+        invitation = registration_invitation(db, invite)
+        if not invitation:
+            return registration_page(request, error="This invitation expired or was cancelled. Ask for a new one.", status_code=400)
+        email = invitation.email
+        next = "/vehicle-sharing"
+        vehicle_number = None
     vehicle = clean_vehicle_number(vehicle_number or "")
 
     if not name or len(name) > 100 or len(phone) != 10:
@@ -294,7 +322,7 @@ def register_submit(
         error = None
 
     if error:
-        return registration_page(request, vehicle_number or "", next or "", name, phone, email, error, 400)
+        return registration_page(request, vehicle_number or "", next or "", name, phone, email, error, 400, invite)
 
     now = datetime.utcnow()
     recent = db.query(OTPVerification).filter(
@@ -304,7 +332,7 @@ def register_submit(
     if recent:
         return registration_page(
             request, vehicle, next or "", name, phone, email,
-            "A code was requested recently. Wait a minute before trying again.", 429,
+            "A code was requested recently. Wait a minute before trying again.", 429, invite,
         )
 
     try:
@@ -313,10 +341,10 @@ def register_submit(
         if error.status_code != 503:
             raise
         return registration_page(request, vehicle, next or "", name, phone, email,
-                                 "Verification email is temporarily unavailable. Please try again later.", 503)
+                                 "Verification email is temporarily unavailable. Please try again later.", 503, invite)
     client_ip = request.client.host if request.client else "unknown"
     if not allow_attempt(db, f"registration:{client_ip}", maximum=10):
-        return registration_page(request, vehicle, next or "", name, phone, email, "Too many requests. Try again in 15 minutes.", 429)
+        return registration_page(request, vehicle, next or "", name, phone, email, "Too many requests. Try again in 15 minutes.", 429, invite)
     firebase_token = secrets.token_urlsafe(32)
 
     record = OTPVerification(
@@ -336,7 +364,7 @@ def register_submit(
         db.delete(record)
         db.commit()
         return registration_page(request, vehicle, next or "", name, phone, email,
-                                 "We couldn't send your verification email. Please try again later.", 503)
+                                 "We couldn't send your verification email. Please try again later.", 503, invite)
     challenge = create_access_token(
         {"email_registration_id": record.id, "firebase_token_hash": firebase_token_hash(firebase_token)},
         VERIFICATION_LIFETIME,

@@ -73,6 +73,38 @@ class Vehicle(Base):
     search_logs = relationship("SearchLog", back_populates="vehicle", cascade="all, delete-orphan")
     alerts = relationship("VehicleAlert", back_populates="vehicle", cascade="all, delete-orphan", order_by="desc(VehicleAlert.created_at)")
     chats = relationship("VehicleChat", back_populates="vehicle", cascade="all, delete-orphan")
+    shares = relationship("VehicleShare", back_populates="vehicle", cascade="all, delete-orphan")
+    email_invites = relationship("VehicleEmailInvite", back_populates="vehicle", cascade="all, delete-orphan")
+
+
+class VehicleShare(Base):
+    __tablename__ = "vehicle_shares"
+
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    accepted = Column(Boolean, nullable=False, default=False)
+    vehicle = relationship("Vehicle", back_populates="shares")
+    member = relationship("User")
+
+
+class VehicleEmailInvite(Base):
+    __tablename__ = "vehicle_email_invites"
+
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), primary_key=True)
+    email = Column(String(120), primary_key=True, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    vehicle = relationship("Vehicle", back_populates="email_invites")
+
+    @classmethod
+    def pending_for(cls, db, email):
+        return db.query(cls).filter(cls.email == (email or "").strip().lower(), cls.expires_at > datetime.utcnow())
+
+
+def vehicle_alert_access(user_id):
+    return (Vehicle.user_id == user_id) | Vehicle.shares.any(
+        (VehicleShare.user_id == user_id) & VehicleShare.accepted.is_(True)
+    )
 
 
 class VehicleChat(Base):
