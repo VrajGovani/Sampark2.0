@@ -17,7 +17,7 @@ from ..auth import clean_vehicle_number, credential_tag, create_session_token, h
 from ..database import get_db
 from ..email_service import owner_email_settings, send_account_link_email
 from ..models import (
-    AccountLink, ChatMessage, OTPVerification, OwnerEmailAttempt, RegistrationLink,
+    AlertPhoto, AccountLink, ChatMessage, OTPVerification, OwnerEmailAttempt, RegistrationLink,
     SearchLog, UnreadChat, User, Vehicle, VehicleAlert, VehicleChat, PushSubscription, VehicleShare, VehicleEmailInvite,
 )
 from ..sms import clean_phone_for_sms
@@ -358,6 +358,8 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
     db.query(UnreadChat).filter(or_(UnreadChat.chat_id.in_(thread_ids), UnreadChat.recipient_id == user.id)).delete(synchronize_session=False)
     db.query(ChatMessage).filter(or_(ChatMessage.chat_id.in_(thread_ids), ChatMessage.sender_id == user.id)).delete(synchronize_session=False)
     db.query(VehicleChat).filter(VehicleChat.id.in_(thread_ids)).delete(synchronize_session=False)
+    deleted_alert_ids = db.query(VehicleAlert.id).filter(or_(VehicleAlert.vehicle_id.in_(owned_ids), VehicleAlert.sender_id == user.id))
+    db.query(AlertPhoto).filter(AlertPhoto.alert_id.in_(deleted_alert_ids)).delete(synchronize_session=False)
     db.query(VehicleAlert).filter(or_(VehicleAlert.vehicle_id.in_(owned_ids), VehicleAlert.sender_id == user.id)).delete(synchronize_session=False)
     db.query(SearchLog).filter(or_(SearchLog.vehicle_id.in_(owned_ids), SearchLog.searched_by_id == user.id)).delete(synchronize_session=False)
     db.query(OwnerEmailAttempt).filter(or_(OwnerEmailAttempt.sender_id == user.id, OwnerEmailAttempt.owner_id == user.id)).delete(synchronize_session=False)

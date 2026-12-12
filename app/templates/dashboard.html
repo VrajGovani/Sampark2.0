@@ -89,6 +89,9 @@
                         "{{ alert.message }}"
                     </p>
                     {% endif %}
+                    {% if alert.id in photo_alert_ids %}
+                    <a href="/alerts/{{ alert.id }}/photo" target="_blank" rel="noopener noreferrer" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-3 text-sm font-semibold text-red-700"><i data-lucide="image" class="h-4 w-4" aria-hidden="true"></i> View attached photo</a>
+                    {% endif %}
                     {% if alert.sender_phone %}
                     <div class="mt-2.5 text-xs text-white flex items-center gap-2">
                         <span>📞 Contact Back:</span>
@@ -96,7 +99,8 @@
                     </div>
                     {% endif %}
                 </div>
-                <div class="mt-3 pt-3 border-t border-white/20 flex justify-end">
+                <div class="mt-3 pt-3 border-t border-white/20 flex flex-wrap items-center justify-between gap-2">
+                    <a href="/alerts#alert-{{ alert.id }}" class="inline-flex min-h-11 items-center rounded-xl bg-white px-3 text-xs font-bold text-red-700">Reply to this alert</a>
                     <form action="/dashboard/alert/resolve/{{ alert.id }}" method="POST">
                         <button type="submit" class="bg-white hover:bg-red-50 text-red-700 font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition shadow">
                             <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>

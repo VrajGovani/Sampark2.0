@@ -196,6 +196,7 @@
                     <span class="text-[11px] font-bold text-red-800 block">Note from person waiting:</span>
                     <p id="liveAlertMessage" class="text-xs text-red-900 italic mt-0.5 bg-white/70 p-2 rounded-xl">"..."</p>
                 </div>
+                <a id="liveAlertPhoto" hidden target="_blank" rel="noopener noreferrer" class="min-h-11 items-center rounded-xl bg-white px-3 py-3 text-sm font-semibold text-indigo-700">View attached photo</a>
 
                 <div id="liveAlertSenderContainer" class="hidden pt-2 border-t border-red-200/80">
                     <div class="flex items-center justify-between text-xs">
@@ -210,13 +211,14 @@
 
             <!-- Action Buttons: Quick Masked Responses -->
             <div class="space-y-2 pt-2">
+                <p id="liveReplyStatus" role="status" class="text-xs font-semibold text-red-700"></p>
                 <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
                     Send Instant Reply to Waiting Person:
                 </span>
                 <div class="grid grid-cols-2 gap-2">
                     <button
                         type="button"
-                        onclick="respondToLiveAlert('I am on my way in 2 minutes!', false)"
+                        onclick="respondToLiveAlert('Coming in 2 minutes.', false)"
                         class="py-2.5 px-3 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
                     >
                         <span>🏃</span>
@@ -224,13 +226,15 @@
                     </button>
                     <button
                         type="button"
-                        onclick="respondToLiveAlert('Moving car right now!', false)"
+                        onclick="respondToLiveAlert('I’m moving the vehicle now.', false)"
                         class="py-2.5 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
                     >
                         <span>🚗</span>
                         <span>Moving Car Now</span>
                     </button>
                 </div>
+
+                <button type="button" onclick="respondToLiveAlert('Vehicle moved. Thank you for letting me know.', true)" class="flex min-h-11 w-full items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 hover:bg-emerald-100">Vehicle moved · Resolve</button>
 
                 <button
                     type="button"
@@ -346,6 +350,10 @@
 
     function showLiveAlertPopup(alert) {
         activeLiveAlertId = alert.id;
+        const photoLink = document.getElementById('liveAlertPhoto');
+        photoLink.hidden = !alert.photo_url;
+        if (alert.photo_url) photoLink.href = alert.photo_url;
+        else photoLink.removeAttribute('href');
         document.getElementById('liveAlertPlate').textContent = alert.vehicle_number;
         document.getElementById('liveAlertReason').textContent = alert.reason;
 
@@ -403,6 +411,11 @@
     async function respondToLiveAlert(responseText, markResolved) {
         const alertId = activeLiveAlertId;
         if (!alertId) return;
+        const status = document.getElementById('liveReplyStatus');
+        const buttons = [...document.querySelectorAll('#globalLiveAlertModal button')];
+        if (buttons.some(button => button.disabled)) return;
+        buttons.forEach(button => button.disabled = true);
+        status.textContent = 'Sending reply…';
 
         try {
             const formData = new FormData();
@@ -410,14 +423,17 @@
             formData.append("response_text", responseText);
             formData.append("mark_resolved", markResolved ? "true" : "false");
 
-            await fetch("/api/alert/respond", {
+            const response = await fetch("/api/alert/respond", {
                 method: "POST",
                 body: formData
             });
+            if (!response.ok || !(await response.json()).success) throw new Error('Reply not saved');
             acknowledgedAlerts.add(alertId);
+            status.textContent = '';
         } catch (e) {
-            console.error(e);
-        }
+            status.textContent = 'Could not send your reply. Please try again.';
+            return;
+        } finally { buttons.forEach(button => button.disabled = false); }
 
         if (activeLiveAlertId === alertId) {
             activeLiveAlertId = null;

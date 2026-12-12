@@ -1,22 +1,83 @@
 import re
+import secrets
+import jwt
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Depends, Query, Form, responses, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Depends, Query, Form, File, UploadFile, responses, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import OwnerEmailAttempt, Vehicle, SearchLog, VehicleAlert, VehicleShare
-from ..auth import PLATE_HELP, get_current_user, clean_vehicle_number, valid_vehicle_number
+from ..models import AlertPhoto, GuestAlertClaim, OwnerEmailAttempt, Vehicle, SearchLog, VehicleAlert, VehicleShare, vehicle_alert_access
+from ..alert_photos import prepare_photo
+from ..auth import PLATE_HELP, get_current_user, clean_vehicle_number, valid_vehicle_number, create_access_token, SECRET_KEY, ALGORITHM
 from ..templates_engine import templates
 from ..voice import initiate_masked_call
 from ..email_service import owner_email_settings, send_owner_message_email
 from ..sms import send_vehicle_alert_whatsapp
-from ..account_security import public_base_url
+from ..account_security import public_base_url, form_token, check_form, token_digest, allow_attempt
 from ..push_service import queue_notification
 
 router = APIRouter()
+
+TRACK_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow"}
+
+
+def tracked_guest_alert(token, db):
+    try:
+        claims = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if claims.get("purpose") != "guest_alert_tracking" or type(claims.get("alert_id")) is not int:
+            raise ValueError()
+        alert = db.query(VehicleAlert).filter_by(id=claims["alert_id"], sender_id=None).first()
+        if alert:
+            return alert
+    except (jwt.InvalidTokenError, ValueError, TypeError):
+        pass
+    raise HTTPException(404, "This tracking link is unavailable or has expired.")
+
+
+@router.get("/track-alert")
+def guest_tracking_page(request: Request, token: str = "", db: Session = Depends(get_db)):
+    try:
+        alert = tracked_guest_alert(token, db)
+    except HTTPException:
+        return templates.TemplateResponse("guest_tracking.html", {"request": request, "current_user": None, "alert": None}, status_code=404, headers=TRACK_HEADERS)
+    return templates.TemplateResponse("guest_tracking.html", {"request": request, "current_user": None, "alert": alert, "tracking_token": token, "has_photo": db.get(AlertPhoto, alert.id) is not None}, headers=TRACK_HEADERS)
+
+
+@router.get("/alerts/{alert_id}/photo")
+def view_alert_photo(alert_id: int, request: Request, token: str = "", db: Session = Depends(get_db)):
+    allowed = False
+    if token:
+        allowed = tracked_guest_alert(token, db).id == alert_id
+    else:
+        user = get_current_user(request, db)
+        if user:
+            allowed = db.query(VehicleAlert.id).join(VehicleAlert.vehicle).filter(
+                VehicleAlert.id == alert_id,
+                (VehicleAlert.sender_id == user.id) | vehicle_alert_access(user.id),
+            ).first() is not None
+    photo = db.get(AlertPhoto, alert_id) if allowed else None
+    if not photo:
+        raise HTTPException(404, "Photo unavailable.")
+    return responses.Response(photo.data, media_type="image/jpeg", headers={**TRACK_HEADERS,
+                              "X-Content-Type-Options": "nosniff", "Content-Disposition": 'inline; filename="alert-photo.jpg"'})
+
+
+@router.get("/api/guest-alert/status")
+def guest_tracking_status(token: str = "", db: Session = Depends(get_db)):
+    alert = tracked_guest_alert(token, db)
+    return responses.JSONResponse({"is_resolved": alert.is_resolved, "owner_response": alert.owner_response or ""}, headers=TRACK_HEADERS)
+
+
+def lookup_page(request, context):
+    csrf, nonce = form_token(request)
+    context["guest_csrf"] = csrf
+    response = templates.TemplateResponse("search.html", context, headers={"Cache-Control": "no-store"})
+    response.set_cookie("sampark_account_form", nonce, httponly=True,
+                        secure=request.url.scheme == "https", samesite="lax", max_age=365 * 86400)
+    return response
 
 def format_whatsapp_phone(phone: str) -> str:
     """Format phone number for wa.me link: only digits, defaults to 91 for 10 digit numbers."""
@@ -50,15 +111,7 @@ def home_search(
 
     # If user submitted a query to search
     if q and q.strip():
-        # User MUST be logged in to search owner details
-        if not current_user:
-            encoded_next = urllib.parse.quote("/search?" + urllib.parse.urlencode({"q": q.strip()}))
-            return responses.RedirectResponse(
-                url=f"/login?next={encoded_next}&error=Please+sign+in+first+to+search+vehicle+owner+details.",
-                status_code=status.HTTP_303_SEE_OTHER
-            )
-
-        # User is logged in -> perform search
+        # Public lookup only exposes the masked contact and public vehicle note.
         normalized_q = clean_vehicle_number(q)
         vehicle = db.query(Vehicle).filter(
             Vehicle.vehicle_number == normalized_q,
@@ -73,19 +126,18 @@ def home_search(
             masked_phone = mask_phone_number(vehicle.contact_phone)
 
             # Log search event if someone else searches the vehicle
-            if vehicle.user_id != current_user.id:
+            if not current_user or vehicle.user_id != current_user.id:
                 try:
                     log_entry = SearchLog(
                         vehicle_id=vehicle.id,
-                        searched_by_id=current_user.id
+                        searched_by_id=current_user.id if current_user else None
                     )
                     db.add(log_entry)
                     db.commit()
                 except Exception:
                     db.rollback()
 
-        return templates.TemplateResponse(
-            "search.html",
+        return lookup_page(request,
             {
                 "request": request,
                 "current_user": current_user,
@@ -100,8 +152,7 @@ def home_search(
         )
 
     # Clean home view with search bar
-    return templates.TemplateResponse(
-        "search.html",
+    return lookup_page(request,
         {
             "request": request,
             "current_user": current_user,
@@ -138,13 +189,6 @@ def api_search(
     q: str = Query(..., description="Vehicle registration number"),
     db: Session = Depends(get_db)
 ):
-    current_user = get_current_user(request, db)
-    if not current_user:
-        return responses.JSONResponse(
-            status_code=401,
-            content={"error": "Authentication required to search vehicle owner details."}
-        )
-
     normalized = clean_vehicle_number(q)
     vehicle = db.query(Vehicle).filter(
         Vehicle.vehicle_number == normalized,
@@ -274,12 +318,16 @@ def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message:
 
     plate = vehicle.vehicle_number
     minute = datetime.now(timezone.utc).replace(second=0, microsecond=0, tzinfo=None)
-    db.add(OwnerEmailAttempt(sender_id=sender_id, owner_id=vehicle.user_id, minute=minute))
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        return "rate_limited"
+    if sender_id is None:
+        if not allow_attempt(db, f"guest-owner-email:{vehicle.user_id}", maximum=1, seconds=60):
+            return "rate_limited"
+    else:
+        db.add(OwnerEmailAttempt(sender_id=sender_id, owner_id=vehicle.user_id, minute=minute))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return "rate_limited"
 
     return send_owner_message_email(recipient, plate, message, api_key, sender,
                                     reason=reason, sender_phone=sender_phone,
@@ -332,14 +380,14 @@ def api_send_alert(
     reason: str = Form(...),
     message: Optional[str] = Form(None),
     share_contact: Optional[bool] = Form(False),
+    phone: str = Form("", max_length=30),
+    csrf: str = Form(""),
+    photo: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db)
 ):
     current_user = get_current_user(request, db)
     if not current_user:
-        return responses.JSONResponse(
-            status_code=401,
-            content={"success": False, "error": "Please sign in first to send an urgent alert."}
-        )
+        check_form(request, csrf)
 
     clean_v = clean_vehicle_number(vehicle_number)
     vehicle = db.query(Vehicle).filter(
@@ -354,7 +402,7 @@ def api_send_alert(
         )
 
     # Prevent sending alert to your own vehicle
-    if vehicle.user_id == current_user.id:
+    if current_user and vehicle.user_id == current_user.id:
         return responses.JSONResponse(
             status_code=400,
             content={"success": False, "error": "This is your own registered vehicle!"}
@@ -367,39 +415,63 @@ def api_send_alert(
             status_code=400,
             content={"success": False, "error": "Choose an alert reason and keep the message within 500 characters."},
         )
-    sender_contact_info = current_user.phone if share_contact else None
+    if not current_user and reason == "General message" and not message:
+        return responses.JSONResponse(status_code=400, content={"success": False, "error": "Type a message for the owner, or choose an alert reason."})
+    if photo and photo.filename:
+        check_form(request, csrf)
+    photo_data = prepare_photo(photo)
+    sender_contact_info = current_user.phone if current_user and share_contact else None
+    if not current_user:
+        digits = re.sub(r"[\s()+-]", "", phone.strip())
+        if digits.startswith("91") and len(digits) == 12:
+            digits = digits[2:]
+        if digits and not re.fullmatch(r"[6-9][0-9]{9}", digits):
+            return responses.JSONResponse(status_code=400, content={"success": False, "error": "Enter a valid 10-digit mobile number, or leave it blank."})
+        sender_contact_info = digits or None
+        guest_key = token_digest(f"guest-alert:{request.cookies.get('sampark_account_form')}:{vehicle.id}")
+        if db.get(GuestAlertClaim, guest_key):
+            return responses.JSONResponse(status_code=429, content={"success": False, "error": "You have already contacted this vehicle. Sign in to chat with the owner."})
+        client_ip = request.client.host if request.client else "unknown"
+        if not allow_attempt(db, f"guest-alert-ip:{client_ip}", maximum=10, seconds=86400):
+            return responses.JSONResponse(status_code=429, content={"success": False, "error": "Guest contact limit reached. Please sign in to continue."})
+        db.add(GuestAlertClaim(key=guest_key))
 
     # 1. Save alert into DB
     alert = VehicleAlert(
         vehicle_id=vehicle.id,
-        sender_id=current_user.id,
+        sender_id=current_user.id if current_user else None,
         reason=reason.strip(),
         message=message.strip() if message else None,
         sender_phone=sender_contact_info
     )
     db.add(alert)
+    if photo_data:
+        alert.photo = AlertPhoto(data=photo_data)
 
     # 2. Add SearchLog
     try:
         log_entry = SearchLog(
             vehicle_id=vehicle.id,
-            searched_by_id=current_user.id
+            searched_by_id=current_user.id if current_user else None
         )
         db.add(log_entry)
         db.commit()
         db.refresh(alert)
-    except Exception as e:
+    except IntegrityError:
+        db.rollback()
+        return responses.JSONResponse(status_code=429, content={"success": False, "error": "This guest message has already been sent. Sign in to chat with the owner."})
+    except Exception:
         db.rollback()
         return responses.JSONResponse(
             status_code=500,
-            content={"success": False, "error": f"Failed to record alert: {str(e)}"}
+            content={"success": False, "error": "We couldn't save your alert. Please try again."}
         )
 
     queue_notification(background_tasks, db, vehicle.owner, 'alert')
     for share in db.query(VehicleShare).filter_by(vehicle_id=vehicle.id, accepted=True):
-        if share.user_id != current_user.id:
+        if not current_user or share.user_id != current_user.id:
             queue_notification(background_tasks, db, share.member, 'alert')
-    email_status = dispatch_owner_email(db, current_user.id, vehicle, message, request,
+    email_status = dispatch_owner_email(db, current_user.id if current_user else None, vehicle, message, request,
                                         reason=reason, sender_phone=sender_contact_info or "")
 
     # 4. Dispatch WhatsApp Alert if CallMeBot or similar is configured
@@ -412,12 +484,18 @@ def api_send_alert(
             sender_phone=sender_contact_info or ""
         )
 
+    tracking_url = None
+    if not current_user:
+        tracking_token = create_access_token({"purpose": "guest_alert_tracking", "alert_id": alert.id,
+                                               "nonce": secrets.token_urlsafe(16)}, timedelta(days=7))
+        tracking_url = "/track-alert?" + urllib.parse.urlencode({"token": tracking_token})
     return {
         "success": True,
         "message": f"🚨 Urgent alert successfully dispatched for vehicle {clean_v}! The owner has been notified on their Connectra dashboard.",
         "alert_id": alert.id,
         "email_status": email_status,
-        "clean_wa_phone": format_whatsapp_phone(vehicle.contact_phone),
+        "guest": current_user is None,
+        "tracking_url": tracking_url,
         "vehicle_number": clean_v,
         "reason": reason.strip(),
         "custom_message": message.strip() if message else ""

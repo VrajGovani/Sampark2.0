@@ -1,20 +1,18 @@
 <style>
-    .connectra-loading{box-sizing:border-box;position:fixed;inset:0;width:100%;max-width:none;height:100%;height:100dvh;max-height:none;margin:0;padding:28px 20px;border:0;color:#f8fafc;background:#080c1c;overflow:auto;isolation:isolate}
-    .connectra-loading[open]{display:grid;place-items:center}.connectra-loading::backdrop{background:#080c1c}.connectra-loading:focus{outline:none}
-    .connectra-loading-grid::before,.connectra-loading-grid::after{content:"";position:absolute;z-index:-1;pointer-events:none;width:85vmax;height:85vmax;border-radius:50%;background:radial-gradient(circle,#4338ca40,transparent 64%);top:-45vmax;left:-25vmax;animation:connectra-drift 12s ease-in-out infinite alternate}
-    .connectra-loading-grid::after{background:radial-gradient(circle,#0891b230,transparent 64%);top:auto;left:auto;bottom:-45vmax;right:-30vmax;animation-delay:-6s}
-    .connectra-loading-grid{position:absolute;inset:0;z-index:-1;overflow:hidden;opacity:1;background-image:linear-gradient(#818cf808 1px,transparent 1px),linear-gradient(90deg,#818cf808 1px,transparent 1px);background-size:64px 64px;pointer-events:none}
-    .connectra-loading-content{box-sizing:border-box;width:100%;max-width:480px;text-align:center;margin:auto}.connectra-loading-brand{margin:0;color:#e2e8f0;font:750 23px/1.3 system-ui,sans-serif;letter-spacing:-.8px}.connectra-loading-brand span{color:#a5b4fc}
-    .connectra-orbits{position:relative;width:240px;height:240px;margin:44px auto 32px;display:grid;place-items:center}.connectra-orbits::before{content:"";position:absolute;inset:30px;border-radius:50%;background:radial-gradient(circle,#6366f125,transparent 72%);box-shadow:0 0 90px #6366f11a}
-    .connectra-orbit{position:absolute;inset:4px;border:1px solid #a5b4fc24;border-top:2px solid #a5b4fc;border-right-color:#a5b4fc66;border-radius:50%;animation:connectra-spin 6s linear infinite}.connectra-orbit::after{content:"";position:absolute;top:31px;right:27px;width:7px;height:7px;border-radius:50%;background:#c7d2fe;box-shadow:0 0 18px #818cf8}
-    .connectra-orbit-middle{inset:25px;border-top-color:#67e8f9;border-right-color:#67e8f933;animation-direction:reverse;animation-duration:4s;transform:rotate(60deg)}.connectra-orbit-middle::after{background:#67e8f9;width:5px;height:5px;top:23px;right:23px;box-shadow:0 0 18px #22d3ee}.connectra-orbit-inner{inset:48px;border-style:dashed;border-color:#c4b5fd30;border-top:2px solid #c4b5fd;animation-duration:10s}.connectra-orbit-inner::after{display:none}
-    .connectra-core{position:relative;display:grid;place-items:center;width:94px;height:94px;border-radius:30px;border:1px solid #a5b4fc55;background:linear-gradient(145deg,#4338ca55,#11182f);box-shadow:inset 0 1px 0 #ffffff18,0 0 40px #6366f122;transform:rotate(-8deg);animation:connectra-core-breathe 3s ease-in-out infinite}.connectra-core svg{width:44px;height:44px;color:#e0e7ff;transform:rotate(8deg)}
-    .connectra-loading-eyebrow{margin:0 0 12px;color:#a5b4fc;font:650 10px/1.5 system-ui,sans-serif;letter-spacing:2.5px;text-transform:uppercase}.connectra-loading-title{margin:0;color:#f8fafc;font:750 clamp(26px,5vw,34px)/1.2 system-ui,sans-serif;letter-spacing:-1px;text-wrap:balance}.connectra-loading-note{margin:16px auto 0;max-width:340px;color:#aebbd1;font:400 14px/1.8 system-ui,sans-serif;text-wrap:pretty}
-    .connectra-loading-track{width:128px;height:3px;margin:28px auto 0;background:#ffffff0d;border-radius:99px;overflow:hidden}.connectra-loading-track::after{content:"";display:block;width:45%;height:100%;border-radius:99px;background:linear-gradient(90deg,transparent,#a5b4fc,#67e8f9,transparent);animation:connectra-travel 1.7s ease-in-out infinite}
-    .connectra-loading-dismiss{margin:36px 0 0;padding:10px 16px;border:1px solid #a5b4fc30;border-radius:12px;background:#ffffff04;color:#cbd5e1;font:550 12px/1.5 system-ui,sans-serif;cursor:pointer;min-height:44px}.connectra-loading-dismiss:hover{background:#ffffff0c;color:white}.connectra-loading-dismiss:focus-visible{outline:2px solid #a5b4fc;outline-offset:4px}.connectra-loading-footer{margin:20px 0 0;color:#8594af;font:400 11px/1.7 system-ui,sans-serif}.connectra-button-spinner{display:inline-block;width:16px;height:16px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:connectra-spin .8s linear infinite;margin-right:6px;vertical-align:middle}
-    @keyframes connectra-spin{to{rotate:360deg}}@keyframes connectra-drift{to{transform:translate(10%,15%) scale(1.1)}}@keyframes connectra-core-breathe{50%{box-shadow:inset 0 1px 0 #ffffff18,0 0 60px #818cf840}}@keyframes connectra-travel{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
-    @media(max-height:650px){.connectra-orbits{width:180px;height:180px;margin:24px auto}.connectra-core{width:72px;height:72px;border-radius:24px}.connectra-core svg{width:34px;height:34px}.connectra-loading-dismiss{margin-top:20px}}
-    @media(prefers-reduced-motion:reduce){.connectra-loading-grid::before,.connectra-loading-grid::after,.connectra-orbit,.connectra-core,.connectra-loading-track::after,.connectra-button-spinner{animation:none!important}.connectra-loading-track::after{margin:auto}}
+    .connectra-loading{position:fixed;z-index:200;bottom:max(1.25rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:1rem;width:min(420px,calc(100% - 2rem));padding:1.1rem 1.25rem;border:1px solid #435478;border-radius:20px;background:linear-gradient(125deg,#17243e,#242c50);color:#f8fafc;box-shadow:0 14px 45px #0f172a35;pointer-events:none}
+    .connectra-loading[hidden]{display:none}
+    .connectra-loading-mark{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:14px;background:#a5b4fc14;color:#c7d2fe}
+    .connectra-loading-mark svg{width:22px;height:22px}
+    .connectra-loading-ring{position:absolute;inset:-3px;border:2px solid #a5b4fc26;border-top-color:#a5b4fc;border-right-color:#67e8f9;border-radius:17px;animation:connectra-spin 1.6s linear infinite}
+    .connectra-loading-copy{min-width:0;flex:1}
+    .connectra-loading-title{margin:0;font:700 14px/1.4 system-ui,sans-serif;color:#f8fafc}
+    .connectra-loading-note{margin:4px 0 0;font:400 12px/1.5 system-ui,sans-serif;color:#c5cee3}
+    .connectra-loading-track{height:3px;margin-top:11px;overflow:hidden;border-radius:99px;background:#ffffff14}
+    .connectra-loading-track:after{content:"";display:block;width:35%;height:100%;border-radius:99px;background:linear-gradient(90deg,#a5b4fc,#67e8f9);animation:connectra-travel 1.6s ease-in-out infinite}
+    .connectra-button-spinner{display:inline-block;width:16px;height:16px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:connectra-spin .8s linear infinite;margin-right:6px;vertical-align:middle}
+    @keyframes connectra-spin{to{transform:rotate(360deg)}}
+    @keyframes connectra-travel{0%{transform:translateX(-110%)}100%{transform:translateX(390%)}}
+    @media(prefers-reduced-motion:reduce){.connectra-loading-ring,.connectra-loading-track:after,.connectra-button-spinner{animation:none!important}.connectra-loading-track:after{margin:auto}}
 </style>
 <script>
 (() => {
@@ -39,12 +37,13 @@
     let overlay;
     function getOverlay() {
         if (overlay) return overlay;
-        overlay = document.createElement('dialog');
+        overlay = document.createElement('div');
         overlay.className = 'connectra-loading';
-        overlay.setAttribute('aria-labelledby', 'connectra-loading-title');
-        overlay.setAttribute('aria-describedby', 'connectra-loading-note');
-        overlay.innerHTML = '<div class="connectra-loading-grid" aria-hidden="true"></div><div class="connectra-loading-content"><p class="connectra-loading-brand">Connectra<span>.</span></p><div class="connectra-orbits" aria-hidden="true"><span class="connectra-orbit"></span><span class="connectra-orbit connectra-orbit-middle"></span><span class="connectra-orbit connectra-orbit-inner"></span><span class="connectra-core"><svg viewBox="0 0 48 48" fill="none"><path d="M34 13a16 16 0 1 0 0 22" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="36" cy="24" r="3" fill="#67e8f9"/></svg></span></div><p class="connectra-loading-eyebrow">A connection in motion</p><div role="status" aria-live="polite" aria-atomic="true"><h2 class="connectra-loading-title" id="connectra-loading-title"></h2><p class="connectra-loading-note" id="connectra-loading-note"></p></div><div class="connectra-loading-track" aria-hidden="true"></div><button class="connectra-loading-dismiss" type="button">Hide animation</button><p class="connectra-loading-footer">Your request keeps running if you hide this screen.</p></div>';
-        overlay.querySelector('button').addEventListener('click', () => overlay.close());
+        overlay.hidden = true;
+        overlay.setAttribute('role', 'status');
+        overlay.setAttribute('aria-live', 'polite');
+        overlay.setAttribute('aria-atomic', 'true');
+        overlay.innerHTML = '<div class="connectra-loading-mark" aria-hidden="true"><span class="connectra-loading-ring"></span><svg viewBox="0 0 24 24" fill="none"><path d="M17 5a8 8 0 1 0 0 14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="12" r="2" fill="#67e8f9"/></svg></div><div class="connectra-loading-copy"><p class="connectra-loading-title" id="connectra-loading-title"></p><p class="connectra-loading-note" id="connectra-loading-note"></p><div class="connectra-loading-track" aria-hidden="true"></div></div>';
         document.body.append(overlay);
         return overlay;
     }
@@ -53,6 +52,9 @@
         if (active.size) return false;
         const config = actions.get(new URL(form.action, location.href).pathname) || ['Sending your request', 'Please keep this page open while we connect.', 'Sending…'];
         const panel = getOverlay();
+        // Keep feedback visible when the action starts inside a native dialog.
+        const dialog = form.closest('dialog[open]');
+        (dialog || document.body).append(panel);
         panel.querySelector('#connectra-loading-title').textContent = options.title || config[0];
         panel.querySelector('#connectra-loading-note').textContent = options.note || config[1];
         const focus = document.activeElement;
@@ -70,14 +72,17 @@
         const timer = setTimeout(() => {
             panel.querySelector('#connectra-loading-note').textContent = 'This is taking a little longer. We’re still waiting for a response. Please keep this page open.';
         }, 8000);
-        active.set(form, {saved, timer, focus});
-        panel.showModal();
+        const showTimer = setTimeout(() => { panel.hidden = false; }, 300);
+        active.set(form, {saved, timer, showTimer, focus});
+        form.setAttribute('aria-busy', 'true');
         return true;
     }
     function stop(form) {
         const pending = active.get(form);
         if (!pending) return;
         clearTimeout(pending.timer);
+        clearTimeout(pending.showTimer);
+        form.removeAttribute('aria-busy');
         pending.saved.forEach(({button, disabled, html, value}) => {
             button.disabled = disabled;
             button.removeAttribute('aria-busy');
@@ -85,7 +90,7 @@
             else button.innerHTML = html;
         });
         active.delete(form);
-        if (overlay?.open) overlay.close();
+        if (overlay) overlay.hidden = true;
         const parentDialog = pending.focus?.closest?.('dialog');
         if (pending.focus?.isConnected && (!parentDialog || parentDialog.open)) pending.focus.focus();
     }

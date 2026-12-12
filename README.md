@@ -116,3 +116,9 @@ Select **Scan number plate** on search to take a photo on a supported mobile dev
 - Run account integration checks with `python -m unittest discover -s tests -v`. Tests use an isolated in-memory database and mocked email delivery.
 
 After deployment, verify `/health`, sign-in, registration, recovery, and owner email. If Brevo restricts API access by IP, configure it for the deployment's outgoing network.
+
+### Alert photo attachments
+
+The alert form supports one optional JPG, PNG, or WebP photo. The browser accepts up to 12 MB and resizes it before sending; direct uploads are limited to 3 MB. The server validates the decoded image, limits its dimensions, removes metadata, and stores a JPEG of at most 500 KB in the `alert_photos` database table. Startup creates this table; no external storage credentials are required. Photos are loaded separately from alert lists.
+
+The sender, vehicle owner, accepted vehicle members, and holders of that alert's valid private guest tracking link can open the photo. Photos are never served through public static URLs or included in emails. Removing the alert, vehicle, or account removes its associated photo.

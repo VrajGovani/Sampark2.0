@@ -9,7 +9,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from ..database import get_db
-from ..models import UnreadChat, User, Vehicle, SearchLog, VehicleAlert, VehicleShare, VehicleEmailInvite, vehicle_alert_access
+from ..models import AlertPhoto, UnreadChat, User, Vehicle, SearchLog, VehicleAlert, VehicleShare, VehicleEmailInvite, vehicle_alert_access
 from urllib.parse import urlencode
 from ..auth import PLATE_HELP, require_login, clean_vehicle_number, get_current_user, valid_vehicle_number
 from ..templates_engine import templates
@@ -18,6 +18,13 @@ from ..email_service import send_account_link_email
 from .account import page as protected_page
 
 router = APIRouter()
+
+QUICK_REPLIES = {
+    "coming": ("Coming in 2 minutes.", False),
+    "moving": ("I’m moving the vehicle now.", False),
+    "received": ("I’ve seen your alert and will check the vehicle.", False),
+    "moved": ("Vehicle moved. Thank you for letting me know.", True),
+}
 
 @router.get("/dashboard")
 def dashboard_view(
@@ -56,6 +63,7 @@ def dashboard_view(
             "vehicles": vehicles,
             "recent_alerts": recent_alerts,
             "active_alerts": active_alerts,
+            "photo_alert_ids": {row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a in active_alerts]))},
             "pending_shares": pending_shares,
             "new_vehicle": next((v for v in vehicles if v.vehicle_number == request.query_params.get("added")), None),
             "error": error,
@@ -74,6 +82,7 @@ def my_alerts(request: Request, tab: str = "received", page: int = Query(1, ge=1
               .filter(scope).order_by(VehicleAlert.created_at.desc(), VehicleAlert.id.desc())
               .offset((page - 1) * page_size).limit(page_size + 1).all())
     return protected_page(request, "alerts.html", current_user, tab=tab, page=page,
+                          photo_alert_ids={row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a, _ in alerts[:page_size]]))},
                           alerts=alerts[:page_size], has_more=len(alerts) > page_size and page < 100000,
                           success=request.query_params.get("success"))
 
@@ -81,6 +90,7 @@ def my_alerts(request: Request, tab: str = "received", page: int = Query(1, ge=1
 @router.post("/alerts/{alert_id}/reply")
 def reply_from_history(alert_id: int, request: Request, csrf: str = Form(...),
                        reply: str = Form("", max_length=200), resolve: bool = Form(False),
+                       quick_reply: str = Form("", max_length=20),
                        db: Session = Depends(get_db)):
     user = require_login(request, db)
     check_form(request, csrf, user)
@@ -89,6 +99,10 @@ def reply_from_history(alert_id: int, request: Request, csrf: str = Form(...),
     ).first()
     if not alert:
         raise HTTPException(404, "Alert not found")
+    if quick_reply:
+        if quick_reply not in QUICK_REPLIES:
+            raise HTTPException(400, "Choose a valid quick reply.")
+        reply, resolve = QUICK_REPLIES[quick_reply]
     reply = reply.strip()
     if not reply and not resolve:
         raise HTTPException(400, "Enter a reply or mark the alert resolved.")
@@ -147,6 +161,7 @@ def get_live_alerts(
         .limit(5).all()
     )
 
+    photo_ids = {row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a, _ in unresolved_alerts]))}
     alert_list = []
     for a, vehicle_number in unresolved_alerts:
         alert_list.append({
@@ -155,6 +170,7 @@ def get_live_alerts(
             "reason": a.reason,
             "message": a.message or "",
             "sender_phone": a.sender_phone or "",
+            "photo_url": f"/alerts/{a.id}/photo" if a.id in photo_ids else None,
             "created_at": a.created_at.strftime("%I:%M %p")
         })
 

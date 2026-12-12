@@ -1,6 +1,6 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, UniqueConstraint, Text
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Index, UniqueConstraint, Text, LargeBinary
+from sqlalchemy.orm import relationship, deferred
 from .database import Base
 
 
@@ -34,6 +34,13 @@ class AccountRateLimit(Base):
     key = Column(String(64), primary_key=True)
     window_start = Column(DateTime, nullable=False)
     attempts = Column(Integer, nullable=False, default=1)
+
+
+class GuestAlertClaim(Base):
+    __tablename__ = "guest_alert_claims"
+    # One successful guest submission per browser and vehicle, shared by workers.
+    key = Column(String(64), primary_key=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
 class RegistrationLink(Base):
@@ -171,6 +178,14 @@ class VehicleAlert(Base):
 
     vehicle = relationship("Vehicle", back_populates="alerts")
     sender = relationship("User")
+    photo = relationship("AlertPhoto", uselist=False, cascade="all, delete-orphan", back_populates="alert")
+
+
+class AlertPhoto(Base):
+    __tablename__ = "alert_photos"
+    alert_id = Column(Integer, ForeignKey("vehicle_alerts.id", ondelete="CASCADE"), primary_key=True)
+    data = deferred(Column(LargeBinary, nullable=False))
+    alert = relationship("VehicleAlert", back_populates="photo")
 
 
 class SearchLog(Base):
