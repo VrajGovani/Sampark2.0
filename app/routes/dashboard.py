@@ -4,7 +4,7 @@ import qrcode
 from datetime import datetime, timedelta
 from typing import Optional
 from fastapi import APIRouter, Request, Depends, Form, Query, responses, status, Response, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
@@ -35,11 +35,11 @@ def dashboard_view(
 
     if vehicle_ids:
         # Search lookups
-        recent_alerts = db.query(SearchLog).filter(
+        recent_alerts = db.query(SearchLog).options(joinedload(SearchLog.vehicle)).filter(
             SearchLog.vehicle_id.in_(vehicle_ids)
         ).order_by(SearchLog.created_at.desc()).limit(10).all()
 
-    active_alerts = db.query(VehicleAlert).join(VehicleAlert.vehicle).filter(
+    active_alerts = db.query(VehicleAlert).options(joinedload(VehicleAlert.vehicle)).join(VehicleAlert.vehicle).filter(
         vehicle_alert_access(current_user.id), VehicleAlert.is_resolved.is_(False)
     ).order_by(VehicleAlert.created_at.desc()).limit(20).all()
     pending_shares = db.query(VehicleShare).filter_by(user_id=current_user.id, accepted=False).count()

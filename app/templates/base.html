@@ -9,28 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Connectra">
     <title>{% block title %}Connectra - Vehicle Contact Lookup{% endblock %}</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        brand: {
-                            50: '#eef2ff',
-                            100: '#e0e7ff',
-                            500: '#4f46e5',
-                            600: '#4338ca',
-                            700: '#3730a3',
-                            900: '#1e1b4b',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="/static/css/connectra.css">
+    <script defer src="/static/js/lucide-0.468.0.min.js"></script>
     <style>
         :root {
             --app-focus: #4f46e5;
@@ -339,7 +319,7 @@
     }
 
     async function checkLiveAlerts() {
-        if (checkingLiveAlerts) return;
+        if (document.hidden || checkingLiveAlerts) return;
         checkingLiveAlerts = true;
         try {
             const resp = await fetch('/api/alerts/live');
@@ -449,8 +429,8 @@
         return respondToLiveAlert('Resolved by vehicle owner', true);
     }
 
-    // Poll every 3.5 seconds
-    setInterval(checkLiveAlerts, 3500);
+    // Keep foreground alerts fresh without polling from background tabs.
+    setInterval(checkLiveAlerts, 7000);
     // Initial check after 1 second
     setTimeout(checkLiveAlerts, 1000);
     document.addEventListener("chat-read", () => {
@@ -466,7 +446,7 @@
     {% include "partials/email_loading.html" %}
     {% include "partials/pwa.html" ignore missing %}
     <script>
-        lucide.createIcons();
+        document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
     </script>
 </body>
 </html>

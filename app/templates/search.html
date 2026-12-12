@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 
 {% block title %}Search Vehicle Owner - Connectra{% endblock %}
+{% block extra_head %}
+<style>
+    .lookup-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-top: 1.25rem; }
+    .lookup-features .lookup-feature { min-width: 0; height: 100%; }
+    @media (max-width: 639px) {
+        .lookup-features { grid-template-columns: 1fr; }
+        .lookup-features .lookup-feature { padding: .875rem 1rem; }
+    }
+</style>
+{% endblock %}
 
 {% block content %}
 <section class="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10 lg:px-8" aria-labelledby="lookup-heading">
@@ -16,11 +26,10 @@
             <div class="lookup-field mt-2">
                 <span aria-hidden="true" class="grid place-items-center bg-indigo-700 px-3 text-xs font-bold tracking-wide text-white">IND</span>
                 <input id="search-plate" name="q" type="text" maxlength="30" required autocomplete="off"
-                    autocapitalize="characters" spellcheck="false" aria-describedby="search-plate-help"
+                    autocapitalize="characters" spellcheck="false"
                     value="{{ query if query else '' }}" placeholder="GJ 01 AB 1234"
                     class="min-w-0 w-full bg-white px-3 py-3 font-mono text-base font-bold uppercase tracking-wide text-slate-900 placeholder:text-slate-500">
             </div>
-            <p id="search-plate-help" class="mt-2 text-sm text-slate-600">Spaces are optional.</p>
             <button type="submit" class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white transition hover:bg-indigo-700">
                 <i data-lucide="search" aria-hidden="true" class="h-4 w-4"></i>
                 Find vehicle
@@ -141,7 +150,7 @@
         {% endif %}
 
     {% if not searched %}
-    <div class="mt-5 grid gap-3 sm:grid-cols-3">
+    <div class="lookup-features">
         <div class="lookup-feature">
             <i data-lucide="shield-check" aria-hidden="true"></i>
             <div><h2>Private by default</h2><p>The owner’s phone number stays masked in search results.</p></div>
@@ -183,7 +192,6 @@
             </div>
             <div>
                 <h2 id="urgent-alert-title" class="text-lg font-bold text-slate-900">Send urgent alert</h2>
-                <p class="text-xs text-slate-500">Choose an issue and add an optional note.</p>
             </div>
         </div>
 

@@ -56,6 +56,10 @@ A Python & FastAPI application. It allows vehicle owners to register their vehic
    - Interactive API Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
 
+### Rebuild frontend assets
+
+Connectra serves the generated stylesheet and icon bundle from `app/static`. After changing Tailwind classes or icons in a template, run `npm ci` and `npm run build` from `frontend/`, then commit the updated assets. For new icons chosen dynamically by Jinja, add their names to `frontend/copy-icons.cjs` before rebuilding.
+
 ### Email a vehicle owner
 
 Signed-in users can use **Email owner** on another vehicle's search result when the owner has an email address on file. Connectra sends the message through Brevo and keeps the recipient address on the server.

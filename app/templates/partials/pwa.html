@@ -32,9 +32,15 @@
     const enable = document.getElementById('enable-notifications');
     const disable = document.getElementById('disable-notifications');
     const status = document.getElementById('notification-status');
+    const syncKey = 'connectra-push-synced-user';
+    const syncMarker = () => { try { return sessionStorage.getItem(syncKey); } catch { return null; } };
+    const markSynced = value => {
+        try { value ? sessionStorage.setItem(syncKey, String(userId)) : sessionStorage.removeItem(syncKey); } catch {}
+    };
     const setStatus = text => { if (status) status.textContent = text; };
     const supported = 'PushManager' in window && 'Notification' in window;
     if (!userId || !supported) {
+        if (!userId) markSynced(false);
         if (enable) enable.disabled = true;
         setStatus('Push notifications are not supported here. On iPhone or iPad, install Connectra to your Home Screen and open it there.');
         return;
@@ -58,6 +64,7 @@
             subscription = await ready.pushManager.getSubscription();
             if (subscription && optedIn() && Notification.permission === 'granted') {
                 await post('/api/push/subscribe', subscription.toJSON());
+                markSynced(true);
                 setStatus('Notifications are enabled on this device for new messages and vehicle alerts.');
                 if (disable) disable.hidden = false;
             } else setStatus(Notification.permission === 'denied' ? 'Notifications are blocked in this browser. Change the site permission in your browser settings to enable them.' : 'Enable notifications to hear about new messages and vehicle alerts, even when Connectra is not open.');
@@ -74,7 +81,7 @@
             setStatus('Connecting notifications on this device…');
             subscription = await ready.pushManager.getSubscription() || await ready.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:keyBytes(config.public_key)});
             await post('/api/push/subscribe', subscription.toJSON());
-            remember(true); enable.hidden = true; disable.hidden = false;
+            remember(true); markSynced(true); enable.hidden = true; disable.hidden = false;
             setStatus('Notifications are enabled on this device for new messages and vehicle alerts.');
         } catch { setStatus('Could not enable notifications. On iPhone or iPad, install Connectra to the Home Screen first. Otherwise check your connection and try again.'); }
         finally { enable.disabled = false; }
@@ -83,11 +90,11 @@
         disable.disabled = true;
         try {
             if (subscription) { await post('/api/push/unsubscribe', {endpoint:subscription.endpoint}); await subscription.unsubscribe(); }
-            subscription = null; remember(false); disable.hidden = true; enable.hidden = false;
+            subscription = null; remember(false); markSynced(false); disable.hidden = true; enable.hidden = false;
             setStatus('Notifications are off on this device. Your other devices are unchanged.');
         } catch { setStatus('Could not turn notifications off. Check your connection and try again.'); }
         finally { disable.disabled = false; }
     });
-    initialize();
+    if (enable || (optedIn() && syncMarker() !== String(userId))) initialize();
 })();
 </script>

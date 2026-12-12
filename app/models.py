@@ -60,6 +60,7 @@ class User(Base):
 
 class Vehicle(Base):
     __tablename__ = "vehicles"
+    __table_args__ = (Index("ix_vehicles_user_created", "user_id", "created_at"),)
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
@@ -156,6 +157,7 @@ class OwnerEmailAttempt(Base):
 
 class VehicleAlert(Base):
     __tablename__ = "vehicle_alerts"
+    __table_args__ = (Index("ix_vehicle_alerts_vehicle_resolved_created", "vehicle_id", "is_resolved", "created_at"),)
 
     id = Column(Integer, primary_key=True, index=True)
     vehicle_id = Column(Integer, ForeignKey("vehicles.id"), nullable=False)
@@ -173,6 +175,7 @@ class VehicleAlert(Base):
 
 class SearchLog(Base):
     __tablename__ = "search_logs"
+    __table_args__ = (Index("ix_search_logs_vehicle_created", "vehicle_id", "created_at"),)
 
     id = Column(Integer, primary_key=True, index=True)
     vehicle_id = Column(Integer, ForeignKey("vehicles.id"), nullable=False)

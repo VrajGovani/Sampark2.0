@@ -4,63 +4,129 @@
 <style>
     .account-card{padding:clamp(20px,4vw,32px);border:1px solid var(--app-border);border-radius:24px;background:#fff;scroll-margin-top:24px}.account-card h2{font-size:20px;font-weight:750;color:var(--app-ink);letter-spacing:-.4px}.account-card .description{font-size:14px;color:#475569;margin-top:6px;margin-bottom:24px;line-height:1.65}.account-field{margin-top:18px}.account-field label{display:block;font-size:14px;font-weight:650;color:#334155;margin-bottom:7px}.account-input{width:100%;min-width:0;padding:11px 13px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;color:#14213b;font-size:16px}.account-input:focus{border-color:#6366f1}.account-help{font-size:12px;color:#64748b;margin-top:7px;line-height:1.6}.account-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;padding:11px 18px;font-size:14px;font-weight:700;background:#4f46e5;color:#fff;margin-top:22px}.account-button:hover{background:#4338ca}.account-button:disabled{opacity:.6;cursor:wait}.account-outline{background:#fff;color:#4338ca;border:1px solid #c7d2fe}.account-outline:hover{background:#eef2ff}.account-card details+details{border-top:1px solid #e2e8f0;margin-top:24px;padding-top:24px}.account-card summary{min-height:44px;padding:10px 0;font-weight:650;font-size:14px;color:#334155}.account-card details form{padding-bottom:8px}.account-danger{background:#b91c1c}.account-danger:hover{background:#991b1b}
 </style>
+<style>
+    .account-card { box-shadow: 0 12px 28px -24px #312e8160; }
+    .account-card:target { border-color: #818cf8; }
+    .account-card .description { margin-bottom: 18px; }
+    .account-card summary { cursor: pointer; }
+    .account-layout { display: grid; gap: 1rem; }
+    .account-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; }
+    .account-nav .app-nav-link { white-space: normal; line-height: 1.25; padding: .5rem; }
+    .account-nav [aria-current="true"] { background: #e0e7ff; color: #3730a3; }
+    .account-card[hidden] { display: none; }
+    .account-columns { display: grid; gap: 0 1.25rem; }
+    .account-device-panel { border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; }
+    .account-device-panel + .account-device-panel { margin-top: .75rem; }
+    @media (min-width: 640px) {
+        .account-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        .account-nav .app-nav-link { justify-content: center; }
+        .account-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .account-device-panel + .account-device-panel { margin-top: 0; }
+    }
+    .account-nav a:focus-visible, .account-card :is(button, summary):focus-visible {
+        outline: 2px solid #4f46e5;
+        outline-offset: 3px;
+    }
+</style>
 {% endblock %}
 {% macro field(id, label, name, type="text", value="", autocomplete="", help="", maxlength=200, required=True) %}
 <div class="account-field"><label for="{{ id }}">{{ label }}</label><input class="account-input" id="{{ id }}" name="{{ name }}" type="{{ type }}" {% if value %}value="{{ value }}"{% endif %} {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %} maxlength="{{ maxlength }}" {% if help %}aria-describedby="{{ id }}-help"{% endif %} {% if required %}required{% endif %}>{% if help %}<p class="account-help" id="{{ id }}-help">{{ help }}</p>{% endif %}</div>
 {% endmacro %}
 {% macro csrf_field() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
 {% block content %}
-<section class="mx-auto max-w-5xl px-4 pb-8 pt-8 sm:px-6 sm:pt-12">
-    <div class="mb-8"><p class="mb-2 text-xs font-bold uppercase tracking-widest text-indigo-600">Your account</p><h1 class="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Make it yours.</h1><p class="mt-3 text-sm leading-6 text-slate-600">Manage your profile, keep your account secure, and stay in control of your data.</p></div>
-    <div class="grid items-start gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
-        <aside class="rounded-3xl border border-slate-200 bg-white p-5 md:sticky md:top-6">
-            <div class="mb-4 flex items-center gap-3 border-b border-slate-100 pb-5"><span aria-hidden="true" class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-indigo-100 text-lg font-bold text-indigo-700">{{ current_user.name[:1] | upper }}</span><div class="min-w-0"><p class="truncate text-sm font-bold text-slate-900">{{ current_user.name }}</p><p class="text-xs text-slate-500">Member since {{ current_user.created_at.strftime('%b %Y') }}</p></div></div>
-            <nav aria-label="Account sections" class="flex flex-wrap gap-1 md:flex-col"><a href="#profile" class="app-nav-link justify-start">Profile</a><a href="#email" class="app-nav-link justify-start">Email address</a><a href="#security" class="app-nav-link justify-start">Security</a><a href="#data" class="app-nav-link justify-start">Your data</a></nav>
-        </aside>
+<section class="mx-auto max-w-5xl px-4 pb-8 pt-6 sm:px-6 sm:pt-8">
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">My account</h1>
+        <span class="max-w-full truncate text-sm text-slate-500">{{ current_user.name }}</span>
+    </header>
+    <div class="account-layout">
+        <div class="rounded-2xl border border-slate-200 bg-white p-2">
+            <nav aria-label="Account sections" class="account-nav">
+                {% for target, title, icon in [('profile', 'Profile', 'user-round'), ('email', 'Email', 'mail'), ('security', 'Security', 'shield-check'), ('app-preferences', 'App & notifications', 'bell'), ('data', 'Your data', 'database')] %}
+                <a href="#{{ target }}" class="app-nav-link justify-start gap-2"><i data-lucide="{{ icon }}" class="h-4 w-4 text-indigo-700" aria-hidden="true"></i>{{ title }}</a>
+                {% endfor %}
+            </nav>
+        </div>
         <div class="min-w-0 space-y-5">
-            <section class="account-card" id="app-preferences" aria-labelledby="app-preferences-title">
-                <h2 id="app-preferences-title">Connectra on your device</h2>
-                <p class="description">Install the app for quick access, and choose whether to receive notifications.</p>
-                <h3 class="text-sm font-bold text-slate-900">Install Connectra</h3>
-                <p id="install-status" class="mt-2 text-sm leading-6 text-slate-600">Use your browser's Install app option. On iPhone or iPad, open Connectra in Safari, tap Share, then Add to Home Screen.</p>
-                <button data-install-connectra type="button" class="account-button account-outline" hidden>Install Connectra</button>
-                <div class="mt-6 border-t border-slate-200 pt-5"><h3 class="text-sm font-bold text-slate-900">Notifications</h3>
-                    <p id="notification-status" role="status" class="mt-2 text-sm leading-6 text-slate-600">Checking notification support…</p>
-                    <p class="account-help">Notifications use brief descriptions without message text. You can disable them on this device at any time.</p>
-                    <button id="enable-notifications" type="button" class="account-button" disabled>Enable notifications</button>
-                    <button id="disable-notifications" type="button" class="account-button account-outline" hidden>Disable notifications on this device</button>
-                </div>
-            </section>
             <section class="account-card" id="profile" aria-labelledby="profile-title"><h2 id="profile-title">Personal information</h2><p class="description">The name and mobile number you use on Connectra.</p>
                 <form action="/account/profile" method="post">{{ csrf_field() }}
+                    <div class="account-columns">
                     {{ field('profile-name', 'Full name', 'name', value=profile.name if profile else current_user.name, autocomplete='name', maxlength=100) }}
                     {{ field('profile-phone', 'Mobile number', 'phone', type='tel', value=profile.phone if profile else current_user.phone, autocomplete='tel-national', help='Enter a 10-digit mobile number. Update vehicle contact numbers separately in My vehicles.', maxlength=30) }}
-                    {% if not recent_auth %}<details class="mt-4"><summary>Changing your mobile number?</summary>{{ field('profile-password', 'Current password', 'current_password', type='password', autocomplete='current-password', help='Only needed when changing your mobile number. Your name can be updated without entering a password.', required=False) }}</details>{% endif %}
+                    </div>
+                    {% if not recent_auth %}<details class="mt-4" {% if error and request.url.path == '/account/profile' %}open{% endif %}><summary>Changing your mobile number?</summary>{{ field('profile-password', 'Current password', 'current_password', type='password', autocomplete='current-password', help='Only needed when changing your mobile number. Your name can be updated without entering a password.', required=False) }}</details>{% endif %}
                     <button class="account-button" type="submit">Save profile</button>
                 </form>
             </section>
             <section class="account-card" id="email" aria-labelledby="email-title"><h2 id="email-title">Email address</h2><p class="description">Used for account recovery and messages about your vehicles.</p><div class="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-4 py-3"><span class="min-w-0 break-all text-sm font-semibold text-slate-800">{{ current_user.email or 'No email address added' }}</span><span class="text-xs text-slate-500">Current email</span></div>
                 <form action="/account/email" method="post">{{ csrf_field() }}
+                    <div class="account-columns">
                     {{ field('new-email', 'New email address', 'email', type='email', value=new_email | default(''), autocomplete='email', help='We will send a confirmation link. Your email changes only after you verify it.', maxlength=120) }}
                     {% if not recent_auth %}{{ field('email-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}
+                    </div>
                     <button class="account-button account-outline" type="submit">Send confirmation link</button>
                 </form>
             </section>
             <section class="account-card" id="security" aria-labelledby="security-title"><h2 id="security-title">Password &amp; security</h2><p class="description">A strong, unique password helps protect your account.</p>
-                <details open><summary>Change your password</summary><form action="/account/password" method="post">{{ csrf_field() }}
+                <details {% if request.url.path != '/account/sign-out-all' %}open{% endif %}><summary>Change your password</summary><form action="/account/password" method="post">{{ csrf_field() }}
                     {% if not recent_auth %}{{ field('security-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}
-                    {{ field('new-password', 'New password', 'password', type='password', autocomplete='new-password', help='Choose a strong, unique password.') }}
-                    {{ field('confirm-password', 'Confirm new password', 'confirmation', type='password', autocomplete='new-password') }}
+                    <div class="account-columns">{{ field('new-password', 'New password', 'password', type='password', autocomplete='new-password', help='Choose a strong, unique password.') }}
+                    {{ field('confirm-password', 'Confirm new password', 'confirmation', type='password', autocomplete='new-password') }}</div>
                     <p class="account-help">Your other sessions will be signed out after changing your password.</p><button class="account-button" type="submit">Update password</button>
                 </form></details>
-                <details><summary>Sign out everywhere</summary><p class="text-sm leading-6 text-slate-600">Sign out of Connectra on all browsers and devices, including this one.</p><form action="/account/sign-out-all" method="post">{{ csrf_field() }}{{ field('sessions-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}<button class="account-button account-outline" type="submit">Sign out everywhere</button></form></details>
+                <details {% if request.url.path == '/account/sign-out-all' %}open{% endif %}><summary>Sign out everywhere</summary><p class="text-sm leading-6 text-slate-600">Sign out of Connectra on all browsers and devices, including this one.</p><form action="/account/sign-out-all" method="post">{{ csrf_field() }}{{ field('sessions-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}<button class="account-button account-outline" type="submit">Sign out everywhere</button></form></details>
             </section>
-            <section class="account-card" id="data" aria-labelledby="data-title"><h2 id="data-title">Your data, your choice</h2><p class="description">Download a copy of your data or permanently delete your account.</p>
-                <details><summary>Download your account data</summary><p class="text-sm leading-6 text-slate-600">Get a JSON file with your profile, vehicles, conversations, and alerts. Keep the downloaded file somewhere safe.</p><form action="/account/export" method="post">{{ csrf_field() }}{% if not recent_auth %}{{ field('export-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}<button class="account-button account-outline" type="submit">Download my data</button></form></details>
-                <details><summary class="!text-red-700">Delete your account</summary><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-800">This permanently deletes your Connectra profile, registered vehicles, conversations, alerts, and activity. Your QR stickers will stop finding your vehicles. This cannot be undone.</div><form action="/account/delete" method="post">{{ csrf_field() }}{{ field('delete-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{{ field('delete-confirmation', 'Type DELETE to confirm', 'confirmation', autocomplete='off', maxlength=10) }}<button class="account-button account-danger" type="submit">Permanently delete account</button></form></details>
+            <section class="account-card" id="app-preferences" aria-labelledby="app-preferences-title">
+                <h2 id="app-preferences-title">Connectra on your device</h2>
+                <p class="description">Install the app for quick access, and choose whether to receive notifications.</p>
+                <div class="account-columns">
+                <div class="account-device-panel"><h3 class="text-sm font-bold text-slate-900">Install Connectra</h3>
+                <p id="install-status" class="mt-2 text-sm leading-6 text-slate-600">Use your browser's Install app option. On iPhone or iPad, open Connectra in Safari, tap Share, then Add to Home Screen.</p>
+                <button data-install-connectra type="button" class="account-button account-outline" hidden>Install Connectra</button>
+                </div>
+                <div class="account-device-panel"><h3 class="text-sm font-bold text-slate-900">Notifications</h3>
+                    <p id="notification-status" role="status" class="mt-2 text-sm leading-6 text-slate-600">Checking notification support…</p>
+                    <p class="account-help">Notifications use brief descriptions without message text. You can disable them on this device at any time.</p>
+                    <button id="enable-notifications" type="button" class="account-button" disabled>Enable notifications</button>
+                    <button id="disable-notifications" type="button" class="account-button account-outline" hidden>Disable notifications on this device</button>
+                </div>
+                </div>
+            </section>
+            <section class="account-card" id="data" aria-labelledby="data-title"><h2 id="data-title">Account data</h2><p class="description">Download a copy of your data or permanently delete your account.</p>
+                <details {% if request.url.path == '/account/export' %}open{% endif %}><summary>Download your account data</summary><p class="text-sm leading-6 text-slate-600">Get a JSON file with your profile, vehicles, conversations, and alerts. Keep the downloaded file somewhere safe.</p><form action="/account/export" method="post">{{ csrf_field() }}{% if not recent_auth %}{{ field('export-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{% endif %}<button class="account-button account-outline" type="submit">Download my data</button></form></details>
+                <details {% if request.url.path == '/account/delete' %}open{% endif %}><summary class="!text-red-700">Delete your account</summary><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-800">This permanently deletes your Connectra profile, registered vehicles, conversations, alerts, and activity. Your QR stickers will stop finding your vehicles. This cannot be undone.</div><form action="/account/delete" method="post">{{ csrf_field() }}{{ field('delete-password', 'Current password', 'current_password', type='password', autocomplete='current-password') }}{{ field('delete-confirmation', 'Type DELETE to confirm', 'confirmation', autocomplete='off', maxlength=10) }}<button class="account-button account-danger" type="submit">Permanently delete account</button></form></details>
             </section>
         </div>
     </div>
 </section>
+<script>
+    (() => {
+        const links = [...document.querySelectorAll('.account-nav a')];
+        const sections = new Map(links.map(link => [link.hash, document.getElementById(link.hash.slice(1))]));
+        const formSection = {
+            '/account/email': '#email', '/account/password': '#security', '/account/sign-out-all': '#security',
+            '/account/export': '#data', '/account/delete': '#data'
+        }[window.location.pathname];
+        function showSection() {
+            const selected = sections.has(window.location.hash) ? window.location.hash : (formSection || '#profile');
+            for (const link of links) {
+                const active = link.hash === selected;
+                sections.get(link.hash).hidden = !active;
+                if (active) link.setAttribute('aria-current', 'true');
+                else link.removeAttribute('aria-current');
+            }
+        }
+        for (const link of links) {
+            link.addEventListener('click', event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                if (window.location.hash !== link.hash) history.pushState(null, '', link.hash);
+                showSection();
+            });
+        }
+        window.addEventListener('hashchange', showSection);
+        showSection();
+    })();
+</script>
 <script>document.querySelectorAll('.account-card form:not([action="/account/export"]):not([action="/account/email"])').forEach(form => form.addEventListener('submit', () => {if (window.ConnectraSending?.handles(form)) return; const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Please wait…';}));</script>
 {% endblock %}
