@@ -50,7 +50,14 @@ def guest_tracking_page(request: Request, token: str = "", db: Session = Depends
 def view_alert_photo(alert_id: int, request: Request, token: str = "", db: Session = Depends(get_db)):
     allowed = False
     if token:
-        allowed = tracked_guest_alert(token, db).id == alert_id
+        try:
+            claims = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+            if claims.get("purpose") == "alert_photo":
+                allowed = claims.get("alert_id") == alert_id
+            else:
+                allowed = tracked_guest_alert(token, db).id == alert_id
+        except (jwt.InvalidTokenError, TypeError):
+            raise HTTPException(404, "Photo unavailable.")
     else:
         user = get_current_user(request, db)
         if user:
@@ -302,7 +309,7 @@ def api_masked_call(
         )
 
 def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message: str, request: Request,
-                         *, reason: str = "", sender_phone: str = "") -> str:
+                         *, reason: str = "", sender_phone: str = "", photo_data: bytes = None, alert_id: int = None) -> str:
     recipient = vehicle.owner.email if vehicle.owner else None
     if not recipient:
         return "no_address"
@@ -331,6 +338,7 @@ def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message:
 
     return send_owner_message_email(recipient, plate, message, api_key, sender,
                                     reason=reason, sender_phone=sender_phone,
+                                    photo_data=photo_data,
                                     dashboard_url=dashboard_url, owner_name=vehicle.owner.name)
 
 
@@ -472,7 +480,7 @@ def api_send_alert(
         if not current_user or share.user_id != current_user.id:
             queue_notification(background_tasks, db, share.member, 'alert')
     email_status = dispatch_owner_email(db, current_user.id if current_user else None, vehicle, message, request,
-                                        reason=reason, sender_phone=sender_contact_info or "")
+                                        reason=reason, sender_phone=sender_contact_info or "", photo_data=photo_data, alert_id=alert.id)
 
     # 4. Dispatch WhatsApp Alert if CallMeBot or similar is configured
     if vehicle.contact_phone:

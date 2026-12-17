@@ -1,4 +1,5 @@
 import os
+import base64
 import logging
 import re
 from pathlib import Path
@@ -90,14 +91,15 @@ def owner_email_settings() -> tuple[str, str]:
 
 
 def send_owner_message_email(recipient: str, plate: str, message: str, api_key: str, sender: str,
-                             *, reason: str = "", sender_phone: str = "", dashboard_url: str = "", owner_name: str = "") -> str:
+                             *, reason: str = "", sender_phone: str = "", dashboard_url: str = "", owner_name: str = "",
+                             photo_data: bytes = None, photo_url: str = "") -> str:
     urgent = bool(reason)
     title = f"Connectra {'alert' if urgent else 'message'} about vehicle {plate}"
     phone_link = sender_phone if re.fullmatch(r"\+?[0-9]{10,15}", sender_phone) else ""
     html = templates.get_template("emails/vehicle_message.html").render(
         plate=plate, message=message, reason=reason, sender_phone=sender_phone,
         phone_link=phone_link, dashboard_url=dashboard_url, owner_name=owner_name,
-        urgent=urgent, title=title,
+        urgent=urgent, title=title, photo_url="cid:connectra-alert-photo.jpg" if photo_data else "",
     )
     lines = [title, f"Vehicle: {plate}"]
     if reason:
@@ -108,6 +110,8 @@ def send_owner_message_email(recipient: str, plate: str, message: str, api_key: 
         lines.append(f"The sender shared this callback number: {sender_phone}")
     if dashboard_url:
         lines.append(f"Open your dashboard: {dashboard_url}")
+    if photo_data:
+        lines.append("The sender included a photo of the reported issue. Open your Connectra alert to view it.")
     try:
         response = httpx.post(
             "https://api.brevo.com/v3/smtp/email",
@@ -118,6 +122,7 @@ def send_owner_message_email(recipient: str, plate: str, message: str, api_key: 
                 "subject": title,
                 "htmlContent": html,
                 "textContent": "\n\n".join(lines),
+                **({"attachment": [{"name": "connectra-alert-photo.jpg", "content": base64.b64encode(photo_data).decode("ascii")}]} if photo_data else {}),
             },
             timeout=10,
         )

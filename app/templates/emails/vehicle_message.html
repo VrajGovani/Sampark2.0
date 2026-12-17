@@ -22,6 +22,10 @@
                 <p style="margin:24px 0 9px;color:#64748b;font-size:10px;font-weight:bold;letter-spacing:1.4px;">{{ 'ADDITIONAL DETAILS' if urgent else 'MESSAGE' }}</p>
                 <div style="padding:16px 18px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;color:#334155;font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;">{{ message }}</div>
                 {% endif %}
+                {% if photo_url %}
+                <p style="margin:24px 0 9px;color:#4338ca;font-size:11px;font-weight:bold;letter-spacing:1.4px;">PHOTO FROM THE SENDER</p>
+                <img src="{{ photo_url }}" alt="Photo of the reported issue" width="500" style="display:block;width:100%;max-width:500px;height:auto;border:1px solid #e2e8f0;border-radius:12px;">
+                {% endif %}
                 {% if sender_phone %}
                 <div style="margin-top:22px;padding:16px 18px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff;"><p style="margin:0 0 7px;color:#4338ca;font-size:10px;font-weight:bold;letter-spacing:1.3px;">CALLBACK NUMBER</p><p style="margin:0;color:#312e81;font-size:16px;font-weight:bold;">{% if phone_link %}<a href="tel:{{ phone_link }}" style="color:#4338ca;text-decoration:underline;">{{ sender_phone }}</a>{% else %}{{ sender_phone }}{% endif %}</p><p style="margin:8px 0 0;color:#475569;font-size:12px;line-height:1.6;">The sender chose to share this number so you can contact them.</p></div>
                 {% endif %}

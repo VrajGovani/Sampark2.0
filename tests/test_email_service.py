@@ -1,4 +1,5 @@
 import os
+import base64
 import unittest
 from unittest.mock import Mock, patch
 
@@ -8,6 +9,22 @@ from app.email_service import owner_email_settings, send_account_link_email, sen
 
 
 class EmailServiceTests(unittest.TestCase):
+    def test_alert_photo_is_embedded_and_does_not_need_a_website_request(self):
+        with patch('app.email_service.httpx.post') as post:
+            post.return_value.is_success = True
+            result = send_owner_message_email('owner@example.com', 'GJ06RC3740', 'Blocked exit', 'key', 'sender@example.com',
+                reason='Blocked driveway', photo_data=b'normalized-jpeg', photo_url='https://example.com/alerts/1/photo?token=private')
+            self.assertEqual(result, 'submitted')
+            payload = post.call_args.kwargs['json']
+            self.assertIn('PHOTO FROM THE SENDER', payload['htmlContent'])
+            self.assertIn('src="cid:connectra-alert-photo.jpg"', payload['htmlContent'])
+            self.assertNotIn('https://example.com/alerts/1/photo', payload['htmlContent'])
+            self.assertEqual(payload['attachment'][0]['name'], 'connectra-alert-photo.jpg')
+            self.assertEqual(base64.b64decode(payload['attachment'][0]['content']), b'normalized-jpeg')
+            self.assertNotIn('Image not showing?', payload['htmlContent'])
+            self.assertNotIn('private preview link', payload['htmlContent'])
+            self.assertNotIn('alert-photo.jpg', payload['textContent'])
+
     def setUp(self):
         self.environment = patch.dict(os.environ, {"BREVO_API_KEY": "private-test-key", "BREVO_FROM_EMAIL": "sender@example.com"})
         self.environment.start()
