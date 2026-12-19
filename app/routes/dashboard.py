@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 from ..auth import PLATE_HELP, require_login, clean_vehicle_number, get_current_user, valid_vehicle_number
 from ..templates_engine import templates
 from ..account_security import allow_attempt, check_form, public_base_url, token_digest, valid_email
+from ..alert_tracking import alert_status, record_activity
 from ..email_service import send_account_link_email
 from .account import page as protected_page
 from ..models import VehicleVerification, VehicleReviewDecision
@@ -92,6 +93,7 @@ def my_alerts(request: Request, tab: str = "received", page: int = Query(1, ge=1
               .filter(scope).order_by(VehicleAlert.created_at.desc(), VehicleAlert.id.desc())
               .offset((page - 1) * page_size).limit(page_size + 1).all())
     return protected_page(request, "alerts.html", current_user, tab=tab, page=page,
+                          alert_states={a.id: alert_status(a) for a, _ in alerts[:page_size]},
                           photo_alert_ids={row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a, _ in alerts[:page_size]]))},
                           alerts=alerts[:page_size], has_more=len(alerts) > page_size and page < 100000,
                           success=request.query_params.get("success"))
@@ -116,6 +118,7 @@ def reply_from_history(alert_id: int, request: Request, csrf: str = Form(...),
     reply = reply.strip()
     if not reply and not resolve:
         raise HTTPException(400, "Enter a reply or mark the alert resolved.")
+    record_activity(db, alert, responded=bool(reply), resolved=resolve)
     if reply:
         alert.owner_response = reply
     if resolve:
@@ -136,6 +139,7 @@ def resolve_alert(
     ).first()
 
     if alert:
+        record_activity(db, alert, resolved=True)
         alert.is_resolved = True
         db.commit()
         return responses.RedirectResponse(
@@ -214,6 +218,7 @@ def api_resolve_alert(
     ).first()
 
     if alert:
+        record_activity(db, alert, resolved=True)
         alert.is_resolved = True
         db.commit()
         return {"success": True, "message": "Alert marked as resolved"}
@@ -243,6 +248,7 @@ def api_respond_alert(
     if alert:
         if not response_text.strip():
             raise HTTPException(400, "Enter a reply before sending.")
+        record_activity(db, alert, responded=True, resolved=mark_resolved)
         alert.owner_response = response_text.strip()
         if mark_resolved:
             alert.is_resolved = True
@@ -266,11 +272,42 @@ def api_check_alert_status(
         ).first()
     payload = {
         "found": True,
-        "id": alert.id,
-        "is_resolved": alert.is_resolved,
-        "owner_response": alert.owner_response or ""
+        **alert_status(alert),
     } if alert else {"found": False}
     return responses.JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/api/alert/{alert_id}/seen")
+def mark_alert_seen(alert_id: int, request: Request, db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if not user:
+        return responses.JSONResponse({"detail": "Sign in to view this alert."}, status_code=401)
+    # JSON-only, together with the same-origin middleware, prevents form CSRF.
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Send alert receipts as JSON.")
+    alert = db.query(VehicleAlert).join(VehicleAlert.vehicle).filter(
+        VehicleAlert.id == alert_id, vehicle_alert_access(user.id)
+    ).first()
+    if not alert or alert.sender_id == user.id:
+        raise HTTPException(404, "Alert not found.")
+    record_activity(db, alert)
+    db.commit()
+    return responses.JSONResponse(alert_status(alert), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/alerts/status")
+def alert_status_batch(request: Request, ids: str = Query(..., max_length=250), db: Session = Depends(get_db)):
+    user = get_current_user(request, db)
+    if not user:
+        return responses.JSONResponse({"detail": "Sign in to track alerts."}, status_code=401)
+    parts = ids.split(",")
+    if not 1 <= len(parts) <= 20 or any(not re.fullmatch(r"[0-9]{1,10}", part) or not 1 <= int(part) <= 2147483647 for part in parts):
+        raise HTTPException(400, "Choose up to 20 valid alerts.")
+    alerts = db.query(VehicleAlert).join(VehicleAlert.vehicle).filter(
+        VehicleAlert.id.in_([int(part) for part in parts]),
+        (VehicleAlert.sender_id == user.id) | vehicle_alert_access(user.id),
+    ).all()
+    return responses.JSONResponse({"alerts": [alert_status(a) for a in alerts]}, headers={"Cache-Control": "no-store"})
 
 @router.get("/vehicle-sharing")
 def vehicle_sharing(request: Request, db: Session = Depends(get_db)):

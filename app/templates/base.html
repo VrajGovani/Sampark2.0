@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/static/css/connectra.css">
     <script defer src="/static/js/lucide-0.468.0.min.js"></script>
     <script defer src="/static/js/form-validation.js"></script>
+    <script defer src="/static/js/alert-tracking.js?v=1"></script>
     <style>
         :root {
             --app-focus: #4f46e5;
@@ -69,7 +70,7 @@
         }
     </style>
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="/static/css/theme.css?v=mobile-nav-2">
+    <link rel="stylesheet" href="/static/css/theme.css?v=alert-tracking-1">
 </head>
 <body class="app-shell {{ 'home-view' if request.url.path in ['/', '/search'] and not request.query_params.get('q') else '' }} text-slate-800 min-h-screen flex flex-col font-sans antialiased">
     {% set path = request.url.path %}
@@ -211,7 +212,7 @@
     <!-- ============================================== -->
     <!-- 🚨 Global Real-Time Emergency Alert Modal (Pop-up) -->
     <!-- ============================================== -->
-    <div id="globalLiveAlertModal" class="hidden fixed inset-0 z-[100] overflow-y-auto bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div id="globalLiveAlertModal" data-alert-seen="" class="hidden fixed inset-0 z-[100] overflow-y-auto bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4">
         <div class="relative bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-4 border-red-500 text-left transform animate-bounce-once">
             <!-- Alert Icon with pulse ring -->
             <div class="flex items-center gap-3.5 mb-4">
@@ -424,6 +425,7 @@
 
     function showLiveAlertPopup(alert) {
         activeLiveAlertId = alert.id;
+        document.getElementById('globalLiveAlertModal').dataset.alertSeen = String(alert.id);
         const photoLink = document.getElementById('liveAlertPhoto');
         photoLink.hidden = !alert.photo_url;
         const photoImage = document.getElementById('liveAlertPhotoImage');
@@ -452,6 +454,7 @@
 
         // Show Modal
         document.getElementById('globalLiveAlertModal').classList.remove('hidden');
+        requestAnimationFrame(() => window.ConnectraAlerts?.scan());
 
         // Play alert audio
         playEmergencySound();

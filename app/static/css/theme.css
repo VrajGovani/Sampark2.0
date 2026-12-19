@@ -15,6 +15,25 @@ body.app-shell {
                 var(--app-surface);
 }
 
+.alert-progress { margin-top: 16px; padding: 14px; border: 1px solid #dce3f0; border-radius: 16px; background: #f8faff; }
+.alert-progress-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; color: #475569; font-size: 12px; font-weight: 650; }
+.alert-progress-caption [data-progress-label] { color: #3730a3; font-weight: 750; }
+.alert-progress-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; list-style: none; padding: 0; margin: 0; }
+.alert-progress-steps li { min-width: 0; padding: 10px; border: 1px solid #dce3f0; border-radius: 12px; background: #fff; color: #64748b; }
+.alert-progress-number { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 7px; border: 1px solid #cbd5e1; border-radius: 50%; font-size: 12px; font-weight: 750; }
+.alert-progress-steps strong { display: block; font-size: 12px; line-height: 1.5; }
+.alert-progress-steps time, .alert-progress-steps [data-step-note] { display: block; margin-top: 4px; color: #64748b; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.alert-progress-steps li[data-complete="true"] { border-color: #c7d2fe; background: #eef2ff; color: #3730a3; }
+.alert-progress-steps li[data-complete="true"] .alert-progress-number { border-color: #4f46e5; background: #4f46e5; color: white; }
+.alert-progress-steps li[aria-current="step"] { box-shadow: 0 0 0 1px #a5b4fc; }
+.alert-progress-steps li[data-step="resolved"][data-complete="true"] { border-color: #a7d9be; background: #effaf3; color: #166534; }
+.alert-progress-steps li[data-step="resolved"][data-complete="true"] .alert-progress-number { background: #15803d; border-color: #15803d; }
+.alert-progress [hidden], [data-alert-reply-box][hidden], [data-alert-actions][hidden] { display: none !important; }
+.alert-status-pill { padding: 4px 12px; border: 1px solid #f4dfa7; border-radius: 99px; background: #fffbeb; color: #854d0e; font-size: 12px; font-weight: 750; }
+.alert-status-pill[data-status="responded"] { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.alert-status-pill[data-status="resolved"] { background: #effaf3; color: #166534; border-color: #a7d9be; }
+@media (min-width: 480px) { .alert-progress-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
 .app-shell .site-header {
     position: relative;
     background: #f8faff;

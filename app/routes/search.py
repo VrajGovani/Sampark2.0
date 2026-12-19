@@ -20,6 +20,7 @@ from ..email_service import owner_email_settings, send_owner_message_email
 from ..sms import send_vehicle_alert_whatsapp
 from ..account_security import public_base_url, form_token, check_form, token_digest, allow_attempt
 from ..push_service import queue_notification
+from ..alert_tracking import alert_status
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -46,7 +47,7 @@ def guest_tracking_page(request: Request, token: str = "", db: Session = Depends
         alert = tracked_guest_alert(token, db)
     except HTTPException:
         return templates.TemplateResponse("guest_tracking.html", {"request": request, "current_user": None, "alert": None}, status_code=404, headers=TRACK_HEADERS)
-    return templates.TemplateResponse("guest_tracking.html", {"request": request, "current_user": None, "alert": alert, "tracking_token": token, "has_photo": db.get(AlertPhoto, alert.id) is not None}, headers=TRACK_HEADERS)
+    return templates.TemplateResponse("guest_tracking.html", {"request": request, "current_user": None, "alert": alert, "alert_state": alert_status(alert), "tracking_token": token, "has_photo": db.get(AlertPhoto, alert.id) is not None}, headers=TRACK_HEADERS)
 
 
 @router.get("/alerts/{alert_id}/photo")
@@ -78,7 +79,7 @@ def view_alert_photo(alert_id: int, request: Request, token: str = "", db: Sessi
 @router.get("/api/guest-alert/status")
 def guest_tracking_status(token: str = "", db: Session = Depends(get_db)):
     alert = tracked_guest_alert(token, db)
-    return responses.JSONResponse({"is_resolved": alert.is_resolved, "owner_response": alert.owner_response or ""}, headers=TRACK_HEADERS)
+    return responses.JSONResponse(alert_status(alert), headers=TRACK_HEADERS)
 
 
 def lookup_page(request, context):

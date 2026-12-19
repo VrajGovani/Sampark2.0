@@ -122,6 +122,12 @@ Select **Scan number plate** on search to take a photo on a supported mobile dev
 
 After deployment, verify `/health`, sign-in, registration, recovery, and owner email. If Brevo restricts API access by IP, configure it for the deployment's outgoing network.
 
+### Alert progress
+
+My Alerts, guest tracking links, and the search result track **Sent → Seen → Responded → Resolved**, with recorded times displayed in the viewer's local time zone. "Seen" means the vehicle owner or an accepted shared member viewed the alert details in a visible Connectra page or foreground alert popup. Background polling, email delivery, the sender viewing their own alert, and hidden browser tabs do not create seen receipts. Replying or resolving also records that the recipient saw the alert. Resolving without a reply leaves the response step marked "No reply sent."
+
+The new `alert_progress` table is created at startup, without changing existing alert columns. Historical milestones without recorded timestamps show "Time unavailable." The first recorded time for each milestone is preserved, and progress records are deleted with the associated alert. Run the browser-logic checks with `node tests/alert_tracking.test.cjs` and the full integration suite with `python -m unittest discover -s tests`.
+
 ### Alert photo attachments
 
 The alert form supports one optional JPG, PNG, or WebP photo. The browser accepts up to 12 MB and resizes it before sending; direct uploads are limited to 3 MB. The server validates the decoded image, limits its dimensions, removes metadata, and stores a JPEG of at most 500 KB in the `alert_photos` database table. Startup creates this table; no external storage credentials are required. Photos are loaded separately from alert lists.

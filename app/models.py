@@ -208,6 +208,16 @@ class VehicleAlert(Base):
     vehicle = relationship("Vehicle", back_populates="alerts")
     sender = relationship("User")
     photo = relationship("AlertPhoto", uselist=False, cascade="all, delete-orphan", back_populates="alert")
+    progress = relationship("AlertProgress", uselist=False, cascade="all, delete-orphan", back_populates="alert", lazy="joined")
+
+
+class AlertProgress(Base):
+    __tablename__ = "alert_progress"
+    alert_id = Column(Integer, ForeignKey("vehicle_alerts.id", ondelete="CASCADE"), primary_key=True)
+    seen_at = Column(DateTime)
+    responded_at = Column(DateTime)
+    resolved_at = Column(DateTime)
+    alert = relationship("VehicleAlert", back_populates="progress")
 
 
 class AlertPhoto(Base):

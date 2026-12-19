@@ -71,7 +71,7 @@
                         <span class="px-2.5 py-0.5 bg-amber-400 text-slate-900 font-mono font-black text-xs rounded-md shadow-sm">{{ alert.vehicle.vehicle_number }}</span>
                         <span class="text-[11px] text-red-100">{{ alert.created_at.strftime('%I:%M %p, %d %b') }}</span>
                     </div>
-                    <div class="mt-2.5 text-sm font-bold flex items-center gap-1.5">
+                    <div data-alert-seen="{{ alert.id }}" class="mt-2.5 text-sm font-bold flex items-center gap-1.5">
                         <span class="text-amber-300">⚠️</span>
                         <span>{{ alert.reason }}</span>
                     </div>

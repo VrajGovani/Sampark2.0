@@ -594,6 +594,8 @@ async function submitUrgentAlert(event) {
                     </div>
                 </div>
 
+                <div id="searchAlertProgress"></div>
+
                 <div id="liveResponseTracker" class="p-3 bg-white rounded-xl border border-indigo-200/80 shadow-sm flex items-center justify-between">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
@@ -662,12 +664,15 @@ function startResponsePolling(alertId) {
             if (!response.ok) return;
             const data = await response.json();
             if (!data.found) { clearInterval(responsePollInterval); return; }
+            window.ConnectraAlerts?.mount(document.getElementById('searchAlertProgress'), data);
             const tracker = document.getElementById('liveResponseTracker');
             if (!tracker) { clearInterval(responsePollInterval); return; }
             if (data.owner_response || data.is_resolved) {
                 tracker.className = 'p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-950';
                 tracker.textContent = (data.is_resolved ? 'Resolved: ' : 'Owner replied: ') + (data.owner_response || 'The owner marked this issue resolved.');
             } else {
+                const statusText = document.getElementById('responseStatusText');
+                if (statusText) statusText.textContent = data.status === 'seen' ? 'A recipient has seen your alert.' : 'Waiting for the owner to see your alert…';
                 const timer = document.getElementById('waitingTimer');
                 const seconds = Math.floor((Date.now() - started) / 1000);
                 if (timer) timer.textContent = String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');

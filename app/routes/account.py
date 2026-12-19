@@ -17,11 +17,12 @@ from ..auth import clean_vehicle_number, credential_tag, create_session_token, h
 from ..database import get_db
 from ..email_service import owner_email_settings, send_account_link_email
 from ..models import (
-    AlertPhoto, AccountLink, ChatMessage, OTPVerification, OwnerEmailAttempt, RegistrationLink,
+    AlertPhoto, AlertProgress, AccountLink, ChatMessage, OTPVerification, OwnerEmailAttempt, RegistrationLink,
     SignupVehicleProof, VehicleVerification, VehicleReviewDecision,
     SearchLog, UnreadChat, User, Vehicle, VehicleAlert, VehicleChat, PushSubscription, VehicleShare, VehicleEmailInvite,
 )
 from ..sms import clean_phone_for_sms
+from ..alert_tracking import alert_status
 from ..templates_engine import templates
 
 router = APIRouter()
@@ -34,7 +35,8 @@ def page(request, template, user=None, status_code=200, **context):
     response = templates.TemplateResponse(
         request=request, name=template,
         context={"current_user": user, "csrf": csrf, **context},
-        status_code=status_code, headers=PRIVATE_HEADERS,
+        # Keep paths/tokens out of referrers while preserving Origin on native forms.
+        status_code=status_code, headers={**PRIVATE_HEADERS, "Referrer-Policy": "strict-origin"},
     )
     response.set_cookie("sampark_account_form", nonce, httponly=True, secure=request.url.scheme == "https", samesite="lax", max_age=3600)
     return response
@@ -339,8 +341,8 @@ def export_account(request: Request, current_password: str = Form("", max_length
         "profile": serialize(user, ["id", "name", "phone", "email", "created_at"]),
         "vehicles": [serialize(v, ["id", "vehicle_number", "contact_phone", "notes", "is_active", "created_at"]) for v in vehicles],
         "messages": [serialize(m, ["id", "chat_id", "sender_id", "body", "created_at"]) for m in db.query(ChatMessage).filter(ChatMessage.chat_id.in_(thread_ids)).order_by(ChatMessage.id)],
-        "alerts_sent": [serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]) for a in db.query(VehicleAlert).filter(VehicleAlert.sender_id == user.id)],
-        "alerts_received": [serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]) for a in db.query(VehicleAlert).filter(VehicleAlert.vehicle_id.in_([v.id for v in vehicles]))],
+        "alerts_sent": [{**serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]), "timeline": alert_status(a)["timeline"]} for a in db.query(VehicleAlert).filter(VehicleAlert.sender_id == user.id)],
+        "alerts_received": [{**serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]), "timeline": alert_status(a)["timeline"]} for a in db.query(VehicleAlert).filter(VehicleAlert.vehicle_id.in_([v.id for v in vehicles]))],
         "search_activity": [serialize(s, ["vehicle_id", "created_at"]) for s in db.query(SearchLog).filter(SearchLog.searched_by_id == user.id)],
     }
     response = JSONResponse(data, headers={**PRIVATE_HEADERS, "Content-Disposition": 'attachment; filename="connectra-account.json"'})
@@ -362,6 +364,7 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
     db.query(VehicleChat).filter(VehicleChat.id.in_(thread_ids)).delete(synchronize_session=False)
     deleted_alert_ids = db.query(VehicleAlert.id).filter(or_(VehicleAlert.vehicle_id.in_(owned_ids), VehicleAlert.sender_id == user.id))
     db.query(AlertPhoto).filter(AlertPhoto.alert_id.in_(deleted_alert_ids)).delete(synchronize_session=False)
+    db.query(AlertProgress).filter(AlertProgress.alert_id.in_(deleted_alert_ids)).delete(synchronize_session=False)
     db.query(VehicleAlert).filter(or_(VehicleAlert.vehicle_id.in_(owned_ids), VehicleAlert.sender_id == user.id)).delete(synchronize_session=False)
     db.query(SearchLog).filter(or_(SearchLog.vehicle_id.in_(owned_ids), SearchLog.searched_by_id == user.id)).delete(synchronize_session=False)
     db.query(OwnerEmailAttempt).filter(or_(OwnerEmailAttempt.sender_id == user.id, OwnerEmailAttempt.owner_id == user.id)).delete(synchronize_session=False)

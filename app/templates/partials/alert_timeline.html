@@ -1,0 +1,15 @@
+{% macro alert_timeline(state) %}
+<div class="alert-progress" data-alert-timeline="{{ state.id }}">
+    <p class="alert-progress-caption">Alert progress <span data-progress-label>{{ state.label }}</span></p>
+    <ol class="alert-progress-steps" aria-label="Alert progress">
+        {% for step in state.timeline %}
+        <li data-step="{{ step.key }}" data-complete="{{ 'true' if step.complete else 'false' }}" data-skipped="{{ 'true' if step.skipped else 'false' }}" {% if state.status == step.key %}aria-current="step"{% endif %}>
+            <span class="alert-progress-number" aria-hidden="true">{{ loop.index }}</span>
+            <strong>{{ step.label }}</strong>
+            <time data-step-time {% if step.at %}datetime="{{ step.at }}"{% else %}hidden{% endif %}>{{ (step.at[:16] | replace('T', ' ')) ~ ' UTC' if step.at else '' }}</time>
+            <span data-step-note {% if step.at %}hidden{% endif %}>{{ 'No reply sent' if step.skipped else 'Time unavailable' if step.complete else 'Waiting' }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+</div>
+{% endmacro %}

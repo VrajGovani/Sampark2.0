@@ -139,7 +139,7 @@ class VehicleActionTests(unittest.TestCase):
 
         sent_page = self.client.get('/alerts?tab=sent')
         self.assertEqual(sent_page.headers['cache-control'], 'no-store')
-        self.assertIn('Owner replied', sent_page.text)
+        self.assertIn('data-status="responded"', sent_page.text)
         self.assertIn('I will move the car now.', sent_page.text)
         self.assertNotIn('Lights on', sent_page.text)
         self.assertNotIn('Private third-party alert', sent_page.text)

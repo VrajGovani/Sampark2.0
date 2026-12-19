@@ -194,7 +194,11 @@ class GuestContactTests(unittest.TestCase):
         link = sent['tracking_url']
         token = parse_qs(urlsplit(link).query)['token'][0]
         endpoint = '/api/guest-alert/status?token=' + token
-        self.assertEqual(self.client.get(endpoint).json(), {'is_resolved': False, 'owner_response': ''})
+        initial = self.client.get(endpoint).json()
+        self.assertFalse(initial['is_resolved'])
+        self.assertEqual(initial['owner_response'], '')
+        self.assertEqual(initial['status'], 'sent')
+        self.assertEqual([step['key'] for step in initial['timeline']], ['sent', 'seen', 'responded', 'resolved'])
         page = self.client.get(link)
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.headers['cache-control'], 'no-store')
@@ -210,7 +214,10 @@ class GuestContactTests(unittest.TestCase):
         for key, expected, resolved in [('coming', 'Coming in 2 minutes.', False), ('moved', 'Vehicle moved. Thank you for letting me know.', True)]:
             response = owner.post(f"/alerts/{sent['alert_id']}/reply", data={'csrf': csrf, 'quick_reply': key}, follow_redirects=False)
             self.assertEqual(response.status_code, 303)
-            self.assertEqual(self.client.get(endpoint).json(), {'is_resolved': resolved, 'owner_response': expected})
+            tracked = self.client.get(endpoint).json()
+            self.assertEqual(tracked['is_resolved'], resolved)
+            self.assertEqual(tracked['owner_response'], expected)
+            self.assertEqual(tracked['status'], 'resolved' if resolved else 'responded')
         # Tracking works in a fresh browser using only the private link.
         fresh = TestClient(app)
         self.assertEqual(fresh.get(link).status_code, 200)
