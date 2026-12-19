@@ -1,0 +1,14 @@
+{% macro proof_fields(prefix, mandatory=true) %}
+<div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 space-y-3">
+    <p class="text-sm text-slate-700">Upload a clear RC book or card showing the plate number and registered owner. The vehicle stays private until approved.</p>
+    <div>
+        <label for="{{ prefix }}-rc" class="block text-sm font-bold">RC document (required to add a vehicle)</label>
+        <input id="{{ prefix }}-rc" name="rc_document" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" {% if mandatory %}required{% endif %} class="w-full text-sm">
+    </div>
+    <div>
+        <label for="{{ prefix }}-support" class="block text-sm font-semibold">Supporting document (optional)</label>
+        <input id="{{ prefix }}-support" name="supporting_document" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="w-full text-sm">
+    </div>
+    <p class="text-xs text-slate-600">JPG, PNG or WebP up to 3 MB, PDF up to 2 MB. Combined limit 4 MB.</p>
+</div>
+{% endmacro %}

@@ -12,6 +12,20 @@ from app.models import ChatMessage, SearchLog, UnreadChat, User, Vehicle, Vehicl
 
 
 class VehicleActionTests(unittest.TestCase):
+    def test_vehicle_contacts_and_notes_are_validated_before_saving(self):
+        with self.case.sessions() as db:
+            before = db.get(Vehicle, self.vehicle_id).contact_phone
+            count = db.query(Vehicle).count()
+        for phone, note in [('123', ''), ('abc9876543210', ''), ('9876543210', 'x' * 201)]:
+            self.client.post('/dashboard/vehicle/add', data={'vehicle_number':'GJ06FL3472','contact_phone':phone,'notes':note})
+            self.client.post(f'/dashboard/vehicle/edit/{self.vehicle_id}', data={'contact_phone':phone,'notes':note})
+        with self.case.sessions() as db:
+            self.assertEqual(db.query(Vehicle).count(), count)
+            self.assertEqual(db.get(Vehicle, self.vehicle_id).contact_phone, before)
+        self.client.post(f'/dashboard/vehicle/edit/{self.vehicle_id}', data={'contact_phone':'+91 90000 00000','notes':'Valid'})
+        with self.case.sessions() as db:
+            self.assertEqual(db.get(Vehicle, self.vehicle_id).contact_phone, '9000000000')
+
     def setUp(self):
         self.case = account_fixtures.AccountTests()
         self.case.setUp()
@@ -179,13 +193,36 @@ class VehicleActionTests(unittest.TestCase):
             self.assertEqual(db.get(Vehicle, other_id).contact_phone, '9123456780')
 
     def test_add_and_edit_vehicle_and_account_page(self):
-        response = self.client.post('/dashboard/vehicle/add', data={'vehicle_number':'GJ06FL3472','contact_phone':'9876543210','notes':'Initial note'}, follow_redirects=False)
+        data = {'vehicle_number':'GJ06FL3472','contact_phone':'9876543210','notes':'Initial note','csrf':self.case.csrf('/dashboard')}
+        self.assertIn('Upload the vehicle', self.client.post('/dashboard/vehicle/add', data=data).text)
+        response = self.client.post('/dashboard/vehicle/add', data=data, files=account_fixtures.rc_upload(), follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         dashboard = self.client.get(response.headers['location'])
-        self.assertIn('Your parking sticker is ready', dashboard.text)
-        self.assertIn('href="/sticker/GJ06FL3472"', dashboard.text)
+        self.assertIn('Pending verification', dashboard.text)
+        self.assertNotIn('href="/sticker/GJ06FL3472"', dashboard.text)
         with self.case.sessions() as db:
             vehicle_id = db.query(Vehicle).filter(Vehicle.vehicle_number=='GJ06FL3472').one().id
+        self.client.post(f'/dashboard/vehicle/toggle/{vehicle_id}')
+        self.assertFalse(self.client.get('/api/search?q=GJ06FL3472').json()['found'])
+        self.assertEqual(self.client.get('/qr/GJ06FL3472').status_code, 404)
+        self.assertEqual(self.client.get('/founder').status_code, 403)
+        with patch.dict('os.environ', {'CONNECTRA_FOUNDER_EMAIL': 'owner@example.com'}):
+            founder_page = self.client.get('/founder')
+            self.assertIn('GJ06FL3472', founder_page.text)
+            self.assertEqual(self.client.get(f'/vehicle-verification/{vehicle_id}/document/rc').status_code, 200)
+            with self.case.sessions() as db:
+                revision = db.get(Vehicle, vehicle_id).verification.submitted_at.isoformat()
+            decision = {'csrf': self.case.field(founder_page, 'csrf'), 'submitted_at': revision}
+            self.assertEqual(self.client.post(f'/founder/{vehicle_id}/decision', data={**decision, 'decision':'rejected'}).status_code, 400)
+            self.assertEqual(self.client.post(f'/founder/{vehicle_id}/decision', data={**decision, 'decision':'rejected', 'reason':'Unclear RC'}, follow_redirects=False).status_code, 303)
+            self.assertIn('Unclear RC', self.client.get('/dashboard').text)
+            self.client.post(f'/vehicle-verification/{vehicle_id}/resubmit', data={'csrf':self.case.csrf('/dashboard')}, files=account_fixtures.rc_upload())
+            self.assertEqual(self.client.post(f'/founder/{vehicle_id}/decision', data={**decision, 'decision':'approved'}).status_code, 409)
+            with self.case.sessions() as db:
+                decision['submitted_at'] = db.get(Vehicle, vehicle_id).verification.submitted_at.isoformat()
+            self.assertEqual(self.client.post(f'/founder/{vehicle_id}/decision', data={**decision, 'decision':'approved'}, follow_redirects=False).status_code, 303)
+        self.assertTrue(self.client.get('/api/search?q=GJ06FL3472').json()['found'])
+        self.assertIn('approved', [item['status'] for item in self.client.get('/api/alerts/live').json()['vehicle_decisions']])
         response = self.client.post(f'/dashboard/vehicle/edit/{vehicle_id}', data={'contact_phone':'9000000000','notes':'Updated note'}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         with self.case.sessions() as db:

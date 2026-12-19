@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Founder dashboard - Connectra{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <a href="/dashboard" class="inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700">Back to My Vehicles</a>
+    <h1 class="mt-2 text-3xl font-extrabold text-slate-900">Founder dashboard</h1>
+    <h2 class="mt-6 text-xl font-bold">Pending verification ({{ pending|length }})</h2>
+    {% for review in pending %}
+    <article class="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <h3 class="font-mono text-lg font-bold">{{ review.vehicle.vehicle_number }}</h3>
+        <p class="mt-1 break-words text-sm text-slate-600">{{ review.vehicle.owner.name }} · {{ review.vehicle.owner.email }}</p>
+        <div class="mt-3 flex flex-wrap gap-3">
+            <a class="inline-flex min-h-11 items-center font-semibold text-indigo-700 underline" href="/vehicle-verification/{{ review.vehicle_id }}/document/rc" target="_blank" rel="noopener noreferrer">Open RC document</a>
+            {% if review.vehicle_id in supporting_ids %}
+            <a class="inline-flex min-h-11 items-center font-semibold text-indigo-700 underline" href="/vehicle-verification/{{ review.vehicle_id }}/document/supporting" target="_blank" rel="noopener noreferrer">Open supporting document</a>
+            {% endif %}
+        </div>
+        <form action="/founder/{{ review.vehicle_id }}/decision" method="post" class="mt-4 space-y-3">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="submitted_at" value="{{ review.submitted_at.isoformat() }}">
+            <label class="block text-sm font-semibold" for="reason-{{ review.vehicle_id }}">Reason (required when rejecting)</label>
+            <textarea id="reason-{{ review.vehicle_id }}" name="reason" maxlength="300" rows="2" class="w-full rounded-lg border border-slate-300 p-2"></textarea>
+            <div class="flex flex-wrap gap-2">
+                <button name="decision" value="approved" class="min-h-11 rounded-xl bg-indigo-700 px-4 font-bold text-white">Approve vehicle</button>
+                <button name="decision" value="rejected" class="min-h-11 rounded-xl border border-red-200 px-4 font-bold text-red-700">Reject request</button>
+            </div>
+        </form>
+    </article>
+    {% else %}
+    <p class="mt-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-600">There are no requests waiting for review.</p>
+    {% endfor %}
+    <h2 class="mt-8 text-xl font-bold">Recent decisions</h2>
+    {% for decision, plate in history %}
+        <div class="mt-3 rounded-xl border border-slate-200 bg-white p-4">
+            <p class="font-semibold">{{ plate }} · {{ decision.status | capitalize }}</p>
+            <p class="text-sm text-slate-600">{{ decision.created_at.strftime('%d %b %Y, %H:%M') }} UTC</p>
+            {% if decision.reason %}<p class="mt-1 break-words text-sm">{{ decision.reason }}</p>{% endif %}
+        </div>
+    {% else %}
+        <p class="mt-3 text-sm text-slate-600">No decisions yet.</p>
+    {% endfor %}
+</section>
+<script>
+    document.querySelectorAll('form[action^="/founder/"]').forEach(form => {
+        form.addEventListener('submit', event => {
+            const reason = form.elements.reason;
+            if (event.submitter?.value === 'rejected' && !reason.value.trim()) {
+                event.preventDefault();
+                reason.setCustomValidity('Enter the reason for rejecting this request.');
+                reason.reportValidity();
+                reason.setCustomValidity('');
+            }
+        });
+    });
+</script>
+{% endblock %}

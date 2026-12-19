@@ -29,7 +29,12 @@ def queue_notification(tasks, db, user, kind):
 
 def deliver_notifications(subscriptions, kind):
     _, private, subject = push_settings()
-    payload = {"title": "Connectra", "body": "You have a new message. Open Connectra to read it." if kind == "message" else "A vehicle alert needs your attention. Open Connectra to review it.",
+    messages = {
+        "message": "You have a new message. Open Connectra to read it.",
+        "vehicle_approved": "Your vehicle was approved. Open My Vehicles for details.",
+        "vehicle_rejected": "Your vehicle verification was rejected. Open My Vehicles to see why.",
+    }
+    payload = {"title": "Connectra", "body": messages.get(kind, "A vehicle alert needs your attention. Open Connectra to review it."),
                "url": "/messages" if kind == "message" else "/dashboard", "tag": "connectra-" + kind}
     for subscription in subscriptions:
         try:

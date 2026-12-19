@@ -65,6 +65,13 @@ class User(Base):
     vehicles = relationship("Vehicle", back_populates="owner", cascade="all, delete-orphan")
 
 
+class SignupVehicleProof(Base):
+    __tablename__ = "signup_vehicle_proofs"
+    registration_id = Column(Integer, ForeignKey("otp_verifications.id", ondelete="CASCADE"), primary_key=True)
+    rc = Column(LargeBinary, nullable=False)
+    supporting = Column(LargeBinary)
+
+
 class Vehicle(Base):
     __tablename__ = "vehicles"
     __table_args__ = (Index("ix_vehicles_user_created", "user_id", "created_at"),)
@@ -76,6 +83,7 @@ class Vehicle(Base):
     notes = Column(String(200), nullable=True)  # Instructions / emergency note
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    verification = relationship("VehicleVerification", uselist=False, cascade="all, delete-orphan", back_populates="vehicle")
 
     owner = relationship("User", back_populates="vehicles")
     search_logs = relationship("SearchLog", back_populates="vehicle", cascade="all, delete-orphan")
@@ -83,6 +91,27 @@ class Vehicle(Base):
     chats = relationship("VehicleChat", back_populates="vehicle", cascade="all, delete-orphan")
     shares = relationship("VehicleShare", back_populates="vehicle", cascade="all, delete-orphan")
     email_invites = relationship("VehicleEmailInvite", back_populates="vehicle", cascade="all, delete-orphan")
+
+
+class VehicleVerification(Base):
+    __tablename__ = "vehicle_verifications"
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), primary_key=True)
+    status = Column(String(16), nullable=False, default="pending", index=True)
+    rc = deferred(Column(LargeBinary))
+    supporting = deferred(Column(LargeBinary))
+    submitted_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    reason = Column(String(300))
+    vehicle = relationship("Vehicle", back_populates="verification")
+
+
+class VehicleReviewDecision(Base):
+    __tablename__ = "vehicle_review_decisions"
+    id = Column(Integer, primary_key=True)
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False, index=True)
+    reviewer_id = Column(Integer, nullable=False)
+    status = Column(String(16), nullable=False)
+    reason = Column(String(300))
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class VehicleShare(Base):

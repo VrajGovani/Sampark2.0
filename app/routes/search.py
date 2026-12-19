@@ -120,11 +120,11 @@ def home_search(
     if q and q.strip():
         # Public lookup only exposes the masked contact and public vehicle note.
         normalized_q = clean_vehicle_number(q)
-        vehicle = db.query(Vehicle).filter(
+        invalid_plate = not valid_vehicle_number(q)
+        vehicle = None if invalid_plate else db.query(Vehicle).filter(
             Vehicle.vehicle_number == normalized_q,
             Vehicle.is_active == True
         ).first()
-        invalid_plate = not vehicle and not valid_vehicle_number(q)
 
         clean_wa_phone = ""
         masked_phone = ""
@@ -197,6 +197,8 @@ def api_search(
     db: Session = Depends(get_db)
 ):
     normalized = clean_vehicle_number(q)
+    if not valid_vehicle_number(q):
+        return responses.JSONResponse(status_code=400, content={"error": PLATE_HELP})
     vehicle = db.query(Vehicle).filter(
         Vehicle.vehicle_number == normalized,
         Vehicle.is_active == True
@@ -254,6 +256,8 @@ def api_masked_call(
         )
 
     clean_v = clean_vehicle_number(vehicle_number)
+    if not valid_vehicle_number(vehicle_number):
+        raise HTTPException(400, PLATE_HELP)
     vehicle = db.query(Vehicle).filter(
         Vehicle.vehicle_number == clean_v,
         Vehicle.is_active == True
@@ -396,6 +400,8 @@ def api_send_alert(
     current_user = get_current_user(request, db)
     if not current_user:
         check_form(request, csrf)
+    if not valid_vehicle_number(vehicle_number):
+        return responses.JSONResponse(status_code=400, content={"success": False, "error": PLATE_HELP})
 
     clean_v = clean_vehicle_number(vehicle_number)
     vehicle = db.query(Vehicle).filter(
@@ -423,11 +429,11 @@ def api_send_alert(
             status_code=400,
             content={"success": False, "error": "Choose an alert reason and keep the message within 500 characters."},
         )
-    if not current_user and reason == "General message" and not message:
-        return responses.JSONResponse(status_code=400, content={"success": False, "error": "Type a message for the owner, or choose an alert reason."})
     if photo and photo.filename:
         check_form(request, csrf)
     photo_data = prepare_photo(photo)
+    if not current_user and reason == "General message" and not message and not photo_data:
+        return responses.JSONResponse(status_code=400, content={"success": False, "error": "Add a message or photo, or choose an alert reason."})
     sender_contact_info = current_user.phone if current_user and share_contact else None
     if not current_user:
         digits = re.sub(r"[\s()+-]", "", phone.strip())

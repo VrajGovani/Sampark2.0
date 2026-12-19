@@ -148,6 +148,19 @@ class GuestContactTests(unittest.TestCase):
         self.assertEqual(response.status_code, 303)
         self.assertIn('/login?', response.headers['location'])
 
+    def test_lookup_rejects_malformed_matching_plate(self):
+        for value in ['MH12AB1234<script>', 'MH12AB1234' + '0' * 25, 'A1', 'MH12AB0000']:
+            response = self.client.get('/api/search', params={'q': value})
+            self.assertEqual(response.status_code, 400)
+            page = self.client.get('/search', params={'q': value})
+            self.assertNotIn('id="btnOpenAlertModal"', page.text)
+            self.assertEqual(self.send(vehicle_number=value).status_code, 400)
+        self.assertTrue(self.client.get('/api/search', params={'q': 'mh 12 ab 1234'}).json()['found'])
+
+    def test_guest_can_send_photo_without_optional_message(self):
+        response = self.send(message='', files={'photo': ('parking.jpg', self.photo(), 'image/jpeg')})
+        self.assertEqual(response.status_code, 200, response.text)
+
     def test_one_guest_submission_persists_across_reload(self):
         response = self.send(phone='9123456780')
         self.assertEqual(response.status_code, 200, response.text)

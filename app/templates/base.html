@@ -11,6 +11,7 @@
     <title>{% block title %}Connectra - Vehicle Contact Lookup{% endblock %}</title>
     <link rel="stylesheet" href="/static/css/connectra.css">
     <script defer src="/static/js/lucide-0.468.0.min.js"></script>
+    <script defer src="/static/js/form-validation.js"></script>
     <style>
         :root {
             --app-focus: #4f46e5;
@@ -68,12 +69,12 @@
     </style>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="app-shell text-slate-800 min-h-screen flex flex-col font-sans antialiased">
+<body class="app-shell {{ 'home-view' if request.url.path in ['/', '/search'] and not request.query_params.get('q') else '' }} text-slate-800 min-h-screen flex flex-col font-sans antialiased">
     {% set path = request.url.path %}
 
     <!-- Top Navigation Bar -->
     <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3">Skip to content</a>
-    <header class="bg-white border-b border-slate-200">
+    <header class="site-header bg-white border-b border-slate-200">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <!-- Brand Logo -->
             <a href="/" aria-label="Connectra home" class="flex items-center gap-2 group shrink-0">
@@ -146,7 +147,7 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-white border-t border-slate-200 py-8 text-center text-sm text-slate-500 mt-16">
+    <footer class="site-footer bg-white border-t border-slate-200 py-8 text-center text-sm text-slate-500 mt-16">
         <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <a href="/" class="font-bold text-slate-800">Connectra</a>
             <button type="button" data-install-connectra hidden class="min-h-11 rounded-xl border border-indigo-200 bg-white px-4 py-2 font-semibold text-indigo-700">Install Connectra</button>
@@ -155,6 +156,13 @@
     </footer>
 
     {% if current_user %}
+    <aside id="vehicle-review-notice" hidden class="fixed bottom-4 right-4 z-50 max-w-xs rounded-xl border border-indigo-200 bg-white p-4 shadow-lg">
+        <p id="vehicle-review-copy" role="status" class="text-sm font-semibold text-slate-900"></p>
+        <div class="mt-1 flex items-center gap-4">
+            <a href="/dashboard" class="inline-flex min-h-11 items-center text-sm font-bold text-indigo-700">My Vehicles</a>
+            <button type="button" id="dismiss-vehicle-review" class="min-h-11 text-sm text-slate-600">Dismiss</button>
+        </div>
+    </aside>
     <!-- ============================================== -->
     <!-- 🚨 Global Real-Time Emergency Alert Modal (Pop-up) -->
     <!-- ============================================== -->
@@ -333,6 +341,23 @@
             const resp = await fetch('/api/alerts/live');
             const data = await resp.json();
             if (data.unread_chat_ids && !pendingLiveCheck) showUnreadChats(data.unread_chat_ids);
+            const notice = document.getElementById('vehicle-review-notice');
+            const seenKey = 'connectra-review-' + {{ current_user.id | tojson }};
+            if (notice.hidden && data.vehicle_decisions?.length) {
+                let seen = 0;
+                try { seen = Number(localStorage.getItem(seenKey)) || 0; } catch {}
+                const decisions = data.vehicle_decisions.filter(item => item.id > seen);
+                if (decisions.length) {
+                    document.getElementById('vehicle-review-copy').textContent = decisions.map(item =>
+                        item.vehicle_number + ' was ' + item.status + '.'
+                    ).join(' ');
+                    notice.hidden = false;
+                    document.getElementById('dismiss-vehicle-review').onclick = () => {
+                        try { localStorage.setItem(seenKey, String(decisions[0].id)); } catch {}
+                        notice.hidden = true;
+                    };
+                }
+            }
 
             if (data.logged_in && data.alerts && data.alerts.length > 0) {
                 const latest = data.alerts[0];

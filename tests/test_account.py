@@ -3,6 +3,7 @@
 Run: python -m unittest discover -s tests -v
 """
 import html
+import io
 import os
 import re
 import unittest
@@ -11,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -19,6 +21,12 @@ from app.auth import credential_tag, create_access_token, create_session_token, 
 from app.database import Base, get_db
 from app.main import app
 from app.models import AccountLink, ChatMessage, OTPVerification, RegistrationLink, SearchLog, UnreadChat, User, Vehicle, VehicleAlert, VehicleChat
+
+
+def rc_upload():
+    output = io.BytesIO()
+    Image.new("RGB", (64, 64), "white").save(output, "PNG")
+    return {"rc_document": ("rc.png", output.getvalue(), "image/png")}
 
 
 class AccountTests(unittest.TestCase):
@@ -328,7 +336,9 @@ class AccountTests(unittest.TestCase):
 
     def test_signup_email_link_verifies_and_signs_in_directly(self):
         self.client.cookies.clear()
-        response = self.client.post("/register", data={"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "confirm_password": "SignupPass123!", "vehicle_number": "GJ01AB1234"}, follow_redirects=False)
+        data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "confirm_password": "SignupPass123!", "vehicle_number": "GJ01AB1234"}
+        self.assertEqual(self.client.post("/register", data=data).status_code, 400)
+        response = self.client.post("/register", data=data, files=rc_upload(), follow_redirects=False)
         self.assertEqual(response.status_code, 303, response.text[:200])
         finish_url = response.headers["location"]
         challenge = parse_qs(urlsplit(finish_url).query)["challenge"][0]
@@ -342,12 +352,13 @@ class AccountTests(unittest.TestCase):
         self.assertNotIn('Verify my email', response.text)
         self.assertNotIn('Finish registration', response.text)
         self.assertIn('sampark_token', response.cookies)
-        self.assertEqual(self.client.get('/dashboard').status_code, 200)
+        self.assertIn("Pending verification", self.client.get('/dashboard').text)
         anonymous = TestClient(app)
         replay = anonymous.get('/auth/verify-email?token=' + token)
         self.assertEqual(replay.status_code, 400)
         self.assertNotIn('sampark_token', replay.cookies)
         anonymous.close()
+
         response = self.client.post("/verify-otp", data={"challenge": challenge}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(self.client.get("/account").status_code, 200)
@@ -357,6 +368,49 @@ class AccountTests(unittest.TestCase):
             self.assertTrue(db.query(RegistrationLink).one().used)
             self.assertTrue(db.query(OTPVerification).one().is_used)
 
+    def test_signup_verified_on_phone_can_continue_on_original_laptop(self):
+        for index, method in enumerate(('post', 'get')):
+            laptop = TestClient(app)
+            phone = TestClient(app)
+            stranger = TestClient(app)
+            self.addCleanup(laptop.close)
+            self.addCleanup(phone.close)
+            self.addCleanup(stranger.close)
+            signup = laptop.post('/register', data={
+                'name': 'Cross Device', 'phone': f'900000000{index + 2}',
+                'email': f'cross{index}@example.com', 'password': 'CrossDevice123!',
+                'confirm_password': 'CrossDevice123!',
+            }, follow_redirects=False)
+            self.assertEqual(signup.status_code, 303)
+            challenge = parse_qs(urlsplit(signup.headers['location']).query)['challenge'][0]
+            pending_cookie = laptop.cookies.get('sampark_pending_email')
+            verification_url = self.sent[-1][1]
+            # Starting another signup tab must not break the first browser handoff.
+            another = laptop.post('/register', data={
+                'name': 'Another Tab', 'phone': f'900000001{index}',
+                'email': f'another{index}@example.com', 'password': 'CrossDevice123!',
+                'confirm_password': 'CrossDevice123!',
+            }, follow_redirects=False)
+            self.assertEqual(another.status_code, 303)
+            verified = phone.get(verification_url)
+            self.assertEqual(verified.status_code, 200)
+            self.assertIn('sampark_token', phone.cookies)
+            # The challenge URL alone must not sign in another browser.
+            blocked = stranger.post('/verify-otp', data={'challenge': challenge}, follow_redirects=False)
+            self.assertNotIn('sampark_token', blocked.cookies)
+            if method == 'post':
+                result = laptop.post('/verify-otp', data={'challenge': challenge}, follow_redirects=False)
+            else:
+                result = laptop.get('/verify-otp', params={'challenge': challenge}, follow_redirects=False)
+            self.assertEqual(result.status_code, 303)
+            self.assertTrue(result.headers['location'].startswith('/dashboard'))
+            self.assertIn('sampark_token', result.cookies)
+            self.assertIsNone(laptop.cookies.get('sampark_pending_email'))
+            # Restoring the old browser cookie cannot reuse the completed handoff.
+            laptop.cookies.clear()
+            laptop.cookies.set('sampark_pending_email', pending_cookie)
+            replay = laptop.post('/verify-otp', data={'challenge': challenge}, follow_redirects=False)
+            self.assertNotIn('sampark_token', replay.cookies)
     def test_signup_link_works_on_another_device_and_rejects_expired_links(self):
         data = {"name": "New User", "phone": "9000000001", "email": "signup@example.com", "password": "SignupPass123!", "confirm_password": "SignupPass123!"}
         self.assertEqual(self.client.post('/register', data=data, follow_redirects=False).status_code, 303)

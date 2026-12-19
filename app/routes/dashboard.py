@@ -1,9 +1,10 @@
 import io
+import re
 import secrets
 import qrcode
 from datetime import datetime, timedelta
 from typing import Optional
-from fastapi import APIRouter, Request, Depends, Form, Query, responses, status, Response, HTTPException
+from fastapi import APIRouter, Request, Depends, File, Form, Query, UploadFile, responses, status, Response, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -16,8 +17,22 @@ from ..templates_engine import templates
 from ..account_security import allow_attempt, check_form, public_base_url, token_digest, valid_email
 from ..email_service import send_account_link_email
 from .account import page as protected_page
+from ..models import VehicleVerification, VehicleReviewDecision
+from ..vehicle_verification import founder_access, required_proofs
 
 router = APIRouter()
+
+
+def validated_vehicle_contact(phone, notes):
+    raw = phone.strip()
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if not re.fullmatch(r"[0-9 +().-]+", raw) or len(digits) != 10:
+        return None, "Enter a valid 10-digit contact phone number."
+    if len((notes or "").strip()) > 200:
+        return None, "Keep the vehicle note within 200 characters."
+    return digits, None
 
 QUICK_REPLIES = {
     "coming": ("Coming in 2 minutes.", False),
@@ -34,7 +49,7 @@ def dashboard_view(
     current_user = require_login(request, db)
     vehicles = db.query(Vehicle).filter(
         Vehicle.user_id == current_user.id
-    ).order_by(Vehicle.created_at.desc()).all()
+    ).options(joinedload(Vehicle.verification)).order_by(Vehicle.created_at.desc()).all()
 
     # Fetch recent lookup logs and urgent alerts for all vehicles owned by this user
     vehicle_ids = [v.id for v in vehicles]
@@ -55,17 +70,13 @@ def dashboard_view(
     error = request.query_params.get("error")
     success = request.query_params.get("success")
 
-    return templates.TemplateResponse(
-        "dashboard.html",
-        {
-            "request": request,
-            "current_user": current_user,
+    return protected_page(request, "dashboard.html", current_user, **{
             "vehicles": vehicles,
             "recent_alerts": recent_alerts,
             "active_alerts": active_alerts,
             "photo_alert_ids": {row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a in active_alerts]))},
             "pending_shares": pending_shares,
-            "new_vehicle": next((v for v in vehicles if v.vehicle_number == request.query_params.get("added")), None),
+            "founder": founder_access(current_user),
             "error": error,
             "success": success
         }
@@ -175,8 +186,13 @@ def get_live_alerts(
         })
 
     unread_chat_ids = [row.chat_id for row in db.query(UnreadChat.chat_id).filter_by(recipient_id=current_user.id)]
+    decisions = db.query(VehicleReviewDecision.id, VehicleReviewDecision.status, Vehicle.vehicle_number).join(
+        Vehicle, Vehicle.id == VehicleReviewDecision.vehicle_id
+    ).filter(Vehicle.user_id == current_user.id, VehicleReviewDecision.created_at >= datetime.utcnow() - timedelta(days=7)
+    ).order_by(VehicleReviewDecision.id.desc()).limit(5).all()
     return responses.JSONResponse(
-        {"logged_in": True, "alerts": alert_list, "unread_chat_ids": unread_chat_ids},
+        {"logged_in": True, "alerts": alert_list, "unread_chat_ids": unread_chat_ids,
+         "vehicle_decisions": [dict(row._mapping) for row in decisions]},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -226,6 +242,8 @@ def api_respond_alert(
     ).first()
 
     if alert:
+        if not response_text.strip():
+            raise HTTPException(400, "Enter a reply before sending.")
         alert.owner_response = response_text.strip()
         if mark_resolved:
             alert.is_resolved = True
@@ -373,10 +391,16 @@ def add_vehicle(
     vehicle_number: str = Form(...),
     contact_phone: str = Form(...),
     notes: Optional[str] = Form(None),
+    csrf: str = Form(""),
+    rc_document: Optional[UploadFile] = File(None),
+    supporting_document: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db)
 ):
     current_user = require_login(request, db)
     clean_v_num = clean_vehicle_number(vehicle_number)
+    phone, error = validated_vehicle_contact(contact_phone, notes)
+    if error:
+        return responses.RedirectResponse("/dashboard?" + urlencode({"error": error}), status_code=303)
 
     if not valid_vehicle_number(vehicle_number):
         return responses.RedirectResponse(
@@ -392,18 +416,29 @@ def add_vehicle(
             status_code=status.HTTP_303_SEE_OTHER
         )
 
-    # Add vehicle
+    try:
+        rc, supporting = required_proofs(rc_document, supporting_document)
+        check_form(request, csrf, current_user)
+    except HTTPException as exc:
+        return responses.RedirectResponse("/dashboard?" + urlencode({"error": exc.detail}), status_code=303)
+
     vehicle = Vehicle(
         user_id=current_user.id,
         vehicle_number=clean_v_num,
-        contact_phone=contact_phone.strip(),
-        notes=notes.strip() if notes else None
+        contact_phone=phone,
+        notes=notes.strip() if notes else None,
+        is_active=False,
     )
+    vehicle.verification = VehicleVerification(rc=rc, supporting=supporting)
     db.add(vehicle)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return responses.RedirectResponse("/dashboard?error=Vehicle+is+already+registered.", status_code=303)
 
     return responses.RedirectResponse(
-        url="/dashboard?" + urlencode({"success": f"Vehicle {clean_v_num} added successfully!", "added": clean_v_num}),
+        url="/dashboard?" + urlencode({"success": f"Vehicle {clean_v_num} submitted for verification."}),
         status_code=status.HTTP_303_SEE_OTHER
     )
 
@@ -428,7 +463,10 @@ def edit_vehicle(
             status_code=status.HTTP_303_SEE_OTHER
         )
 
-    vehicle.contact_phone = contact_phone.strip()
+    phone, error = validated_vehicle_contact(contact_phone, notes)
+    if error:
+        return responses.RedirectResponse("/dashboard?" + urlencode({"error": error}), status_code=303)
+    vehicle.contact_phone = phone
     vehicle.notes = notes.strip() if notes else None
     db.commit()
 
@@ -456,6 +494,8 @@ def toggle_vehicle_status(
             status_code=status.HTTP_303_SEE_OTHER
         )
 
+    if vehicle.verification and vehicle.verification.status != "approved":
+        return responses.RedirectResponse("/dashboard?error=Vehicle+verification+is+required+first.", status_code=303)
     vehicle.is_active = not vehicle.is_active
     db.commit()
 
@@ -487,6 +527,7 @@ def delete_vehicle(
         )
 
     v_num = vehicle.vehicle_number
+    db.query(VehicleReviewDecision).filter_by(vehicle_id=vehicle.id).delete()
     db.delete(vehicle)
     db.commit()
 
@@ -511,7 +552,7 @@ def view_sticker(
         Vehicle.vehicle_number == clean_v_num
     ).first()
 
-    if not vehicle:
+    if not vehicle or (vehicle.verification and vehicle.verification.status != "approved"):
         return responses.RedirectResponse(
             url="/dashboard?" + urlencode({"error":"This vehicle is no longer registered. Add it again if you need a new sticker."}),
             status_code=status.HTTP_303_SEE_OTHER,
@@ -538,7 +579,7 @@ def generate_qr(
         Vehicle.vehicle_number == clean_v_num
     ).first()
 
-    if not vehicle:
+    if not vehicle or (vehicle.verification and vehicle.verification.status != "approved"):
         raise HTTPException(status_code=404, detail="Vehicle not found")
 
     target_url = sticker_target(request, clean_v_num)

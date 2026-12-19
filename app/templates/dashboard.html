@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/vehicle_proof_fields.html" import proof_fields %}
 
 {% block title %}My vehicles - Connectra{% endblock %}
 {% block extra_head %}
@@ -44,16 +45,9 @@
         </div>
     </div>
 
-    {% if new_vehicle %}
-    <section class="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50 p-5" aria-labelledby="new-sticker-title">
-        <div>
-            <h2 id="new-sticker-title" class="font-bold text-indigo-950">Your parking sticker is ready</h2>
-            <p class="mt-1 text-sm text-indigo-900">Print a QR sticker for {{ new_vehicle.vehicle_number }} so people can reach you about parking or safety.</p>
-        </div>
-        <a href="/sticker/{{ new_vehicle.vehicle_number }}" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800"><i data-lucide="qr-code" class="h-4 w-4" aria-hidden="true"></i> Get parking sticker</a>
-    </section>
+    {% if founder %}
+    <a href="/founder" class="mt-4 inline-flex min-h-11 items-center rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white">Founder dashboard</a>
     {% endif %}
-
     <!-- Active Emergency Alerts Banner -->
     {% if active_alerts %}
     <div class="order-2 mt-6 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 rounded-3xl p-6 text-white shadow-xl shadow-red-500/20">
@@ -131,7 +125,8 @@
                     Link a vehicle plate to your phone number so searchers can reach you in parking issues or emergencies.
                 </p>
 
-                <form action="/dashboard/vehicle/add" method="POST" class="space-y-4">
+                <form action="/dashboard/vehicle/add" method="POST" enctype="multipart/form-data" class="space-y-4">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
                     <div>
                         <label for="dashboard-plate" class="block text-sm font-semibold text-slate-700 mb-1">
                             Vehicle plate number
@@ -140,7 +135,7 @@
                             type="text"
                             name="vehicle_number"
                             id="dashboard-plate"
-                            maxlength="24"
+                            minlength="5" maxlength="11"
                             autocomplete="off"
                             autocapitalize="characters"
                             aria-describedby="dashboard-plate-help"
@@ -178,12 +173,13 @@
                         ></textarea>
                     </div>
 
+                    {{ proof_fields("vehicle-add") }}
                     <button
                         type="submit"
                         class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm"
                     >
                         <i data-lucide="check" class="w-4 h-4"></i>
-                        <span>Register Vehicle</span>
+                        <span>Submit for verification</span>
                     </button>
                 </form>
             </div>
@@ -254,7 +250,9 @@
                                 </div>
 
                                 <!-- Status Badge -->
-                                {% if v.is_active %}
+                                {% if v.verification and v.verification.status != "approved" %}
+                                    <span class="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">{{ "Pending verification" if v.verification.status == "pending" else "Verification rejected" }}</span>
+                                {% elif v.is_active %}
                                     <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
                                         Visible to others
@@ -268,6 +266,17 @@
 
                         </div>
 
+                        {% if v.verification and v.verification.status == "rejected" %}
+                        <div class="rounded-xl border border-red-200 bg-red-50 p-4"><p class="font-bold text-red-900">Verification rejected</p><p class="mt-1 text-sm text-red-800">{{ v.verification.reason }}</p></div>
+                        <form action="/vehicle-verification/{{ v.id }}/resubmit" method="post" enctype="multipart/form-data" class="space-y-3">
+                            <input type="hidden" name="csrf" value="{{ csrf }}">
+                            {{ proof_fields("resubmit-" ~ v.id) }}
+                            <button class="min-h-11 rounded-xl bg-indigo-700 px-4 text-sm font-bold text-white">Resubmit documents</button>
+                        </form>
+                        {% elif v.verification and v.verification.status == "pending" %}
+                        <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">Your vehicle will be searchable after approval. <a class="font-bold underline" href="/vehicle-verification/{{ v.id }}/document/rc" target="_blank" rel="noopener">View submitted RC</a></div>
+                        {% else %}
+                        {% if v.verification %}<p class="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Vehicle verification approved</p>{% endif %}
                         <div class="flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-4 sm:flex-row sm:items-center sm:justify-between">
                             <div><h3 class="font-bold text-indigo-950">Parking sticker</h3><p class="mt-0.5 text-sm text-slate-600">Let people alert you by scanning the QR code.</p></div>
                             <a href="/sticker/{{ v.vehicle_number }}" class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">
@@ -276,6 +285,7 @@
                             </a>
                         </div>
 
+                        {% endif %}
                         <!-- Editable Contact Details Form -->
                         <details class="group rounded-2xl border border-slate-200 bg-slate-50">
                             <summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-2xl px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-100 [&::-webkit-details-marker]:hidden"><i data-lucide="contact" class="h-4 w-4 text-indigo-700" aria-hidden="true"></i> Edit contact details <i data-lucide="chevron-down" class="ml-auto h-4 w-4 group-open:rotate-180" aria-hidden="true"></i></summary>
@@ -331,11 +341,13 @@
                                 <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true"></i>
                             </summary>
                             <div class="mt-3 space-y-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                                {% if not v.verification or v.verification.status == "approved" %}
                                 <section aria-labelledby="visibility-title-{{ v.id }}">
                                     <h3 id="visibility-title-{{ v.id }}" class="text-sm font-bold text-slate-900">Who can find this vehicle?</h3>
                                     <p id="visibility-help-{{ v.id }}" class="mt-1 text-sm leading-6 text-slate-600">{% if v.is_active %}People can find this vehicle and contact you through Connectra. Hide it to stop searches and new messages. Existing conversations stay readable.{% else %}This vehicle is hidden from searches and cannot receive new messages. Make it visible so people can contact you again.{% endif %}</p>
                                     <form action="/dashboard/vehicle/toggle/{{ v.id }}" method="POST" class="mt-3"><button type="submit" aria-describedby="visibility-help-{{ v.id }}" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"><i data-lucide="{{ 'eye-off' if v.is_active else 'eye' }}" class="h-4 w-4" aria-hidden="true"></i>{{ 'Hide this vehicle' if v.is_active else 'Make vehicle visible' }}</button></form>
                                 </section>
+                                {% endif %}
                                 <section class="border-t border-slate-200 pt-4" aria-labelledby="remove-title-{{ v.id }}">
                                     <h3 id="remove-title-{{ v.id }}" class="text-sm font-bold text-slate-900">Remove from your account</h3>
                                     <p id="remove-help-{{ v.id }}" class="mt-1 text-sm leading-6 text-slate-600">Permanently removes this vehicle, its conversations, and alerts. If you only want to stop people contacting you, hide it instead.</p>

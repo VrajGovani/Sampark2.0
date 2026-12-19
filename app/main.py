@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import os
 
-from .routes import search, auth, chat, dashboard, account, pwa
+from .routes import search, auth, chat, dashboard, account, pwa, verification
 from .database import initialize_database
 
 app = FastAPI(
@@ -61,6 +61,7 @@ app.include_router(dashboard.router)
 app.include_router(chat.router)
 app.include_router(account.router)
 app.include_router(pwa.router)
+app.include_router(verification.router)
 app.mount('/static', StaticFiles(directory=Path(__file__).resolve().parent / 'static'), name='static')
 
 if __name__ == "__main__":

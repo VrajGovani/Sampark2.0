@@ -36,6 +36,7 @@ PLATE_FORMAT = re.compile(
 def valid_vehicle_number(raw: str) -> bool:
     return bool(
         len(raw) <= 24
+        and 5 <= len(clean_vehicle_number(raw)) <= 11
         and re.fullmatch(r"[A-Za-z0-9 .-]+", raw)
         and PLATE_FORMAT.fullmatch(clean_vehicle_number(raw))
     )

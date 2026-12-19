@@ -3,6 +3,62 @@
 {% block title %}Search Vehicle Owner - Connectra{% endblock %}
 {% block extra_head %}
 <style>
+    body.home-view{background:radial-gradient(ellipse at 5% 15%,#e0e6ff 0,transparent 36rem),radial-gradient(ellipse at 95% 75%,#e4efdf 0,transparent 35rem),#f0f3fa}
+    .home-view .site-header{position:relative;background:#f8faff;border-bottom:1px solid #d7dff0;box-shadow:0 3px 18px #16203b0a}
+    .home-view .site-header:after{content:"";position:absolute;height:2px;left:0;bottom:0;width:100%;background:linear-gradient(90deg,#a5b4fc,transparent 50%,#d9ff88)}
+    .home-view .site-header>div{min-height:76px}
+    .home-view .site-header [aria-label="Connectra home"] .text-slate-900{color:#17233c}
+    .home-view .site-header [aria-label="Connectra home"] .text-indigo-600{color:#4f46e5}
+    .home-view .site-header [aria-label="Connectra home"]>div:first-child{background:#d9ff88;color:#213610;box-shadow:0 0 20px #d9ff8818}
+    .home-view .site-header .app-nav{gap:.4rem;padding:.3rem;border-radius:16px;background:#eef2fa;border:1px solid #dce3f0}
+    .home-view .site-header .app-nav-link{color:#334155}
+    .home-view .site-header .app-nav-link:hover{background:#e1e7f7;color:#312e81}
+    .home-view .site-header .app-nav-link[aria-current="page"]{background:#e0e7ff;color:#3730a3;box-shadow:inset 0 0 0 1px #c7d2fe}
+    .home-view .site-header .app-nav>a[href="/register"]{background:#d9ff88;color:#213610;border-radius:11px}
+    .home-view .site-header a:focus-visible{outline-color:#4f46e5}
+    .home-view .site-footer{background:#151f36;border-color:#35405d;color:#cbd5e1;margin-top:2rem;padding-top:1.3rem;padding-bottom:1.3rem}
+    .home-view .site-footer>a,.home-view .site-footer .font-bold{color:#f8fafc}
+    .home-view .site-footer [data-install-connectra]{background:#26334f;color:#eef2ff;border-color:#526184}
+    .home-sticker{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1.2rem;margin-top:1.1rem;padding:1.35rem 1.5rem;border:1px solid #c8d3ed;border-radius:20px;background:linear-gradient(105deg,#e2e8ff,#f3f6ff 60%,#e4efdd);box-shadow:0 12px 32px -28px #22304d70}
+    .home-sticker-icon{display:grid;place-items:center;width:70px;height:70px;flex:none;border:1px solid #d1d9eb;border-radius:18px;background:#fff;box-shadow:5px 5px 0 #cdd7f0;color:#25375d}
+    .home-sticker h2{color:#16223a;font-size:1.2rem;font-weight:800;letter-spacing:-.025em;line-height:1.35}
+    .home-sticker p{max-width:36rem;margin-top:.35rem;color:#475569;font-size:.8rem;line-height:1.6}
+    .home-sticker a{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:44px;padding:.7rem 1rem;border-radius:12px;background:#233353;color:#fff;font-size:.8rem;font-weight:750;white-space:nowrap}
+    .home-sticker a:hover{background:#35476b}
+    @media(max-width:639px){.home-view .site-header>div{min-height:72px}.home-view .site-header .app-nav:not(.app-nav-auth)>a:first-child{display:none}.home-sticker{grid-template-columns:auto minmax(0,1fr);padding:1rem;gap:1rem}.home-sticker-icon{width:52px;height:60px;border-radius:12px}.home-sticker h2{font-size:1rem}.home-sticker a{grid-column:1/-1;white-space:normal}.home-view .site-footer>div{gap:.75rem}}
+    .home-landing .lookup-hero{position:relative;isolation:isolate;background:transparent;color:#14213b;padding:clamp(.5rem,2vw,1.5rem) 0;gap:clamp(1.5rem,4vw,3rem);border-radius:0}
+    .home-eyebrow{display:inline-flex;align-items:center;gap:.5rem;color:#4338ca;font-size:.7rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+    .home-eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#4f46e5;box-shadow:0 0 0 5px #e0e7ff;margin:0 .35rem}
+    .home-landing .lookup-hero h1{margin-top:1rem;max-width:none;font-size:clamp(2.4rem,4.2vw,3.5rem);line-height:1.06;letter-spacing:-.055em}
+    .home-landing .lookup-hero h1 span{color:#4f46e5}
+    .home-landing .home-intro{max-width:29rem;margin-top:1rem;color:#475569;font-size:1rem;line-height:1.65}
+    .home-benefits{display:flex;flex-wrap:wrap;gap:.6rem 1rem;margin-top:1.2rem;color:#334155;font-size:.75rem;font-weight:650}
+    .home-benefits span{display:inline-flex;align-items:center;gap:.35rem}
+    .home-benefits svg{width:15px;height:15px;color:#4338ca}
+    .home-landing .lookup-form{position:relative;overflow:hidden;background:linear-gradient(140deg,#18243e,#292b57);border:1px solid #3a436b;border-radius:24px;padding:clamp(1.25rem,3vw,1.8rem);box-shadow:0 22px 45px -24px #19234c70;color:#fff}
+    .home-search-heading{display:flex;align-items:center;gap:.75rem;margin-bottom:1.3rem}
+    .home-search-heading>span{display:grid;place-items:center;width:40px;height:40px;border:1px solid #a5b4fc40;border-radius:12px;background:#a5b4fc16;color:#c7d2fe}
+    .home-search-heading h2{font-size:1.1rem;font-weight:750;letter-spacing:-.02em}
+    .home-search-heading p{margin-top:.15rem;font-size:.75rem;color:#cbd5e1}
+    .home-landing .lookup-form label{color:#e2e8f0;font-size:.75rem}
+    .home-landing .lookup-field{border:1px solid #818ca9;border-radius:12px;margin-top:.6rem}
+    .home-landing .lookup-field:focus-within{box-shadow:0 0 0 3px #a5b4fc55;border-color:#c7d2fe}
+    .home-landing .lookup-field input{font-size:1.1rem;letter-spacing:.075em;padding-top:.9rem;padding-bottom:.9rem}
+    .home-landing .lookup-form button[type="submit"]{background:#d9ff88;color:#223610;min-height:48px;box-shadow:0 4px 14px #0b102e30}
+    .home-landing .lookup-form button[type="submit"]:hover{background:#c8f570}
+    .home-landing #open-plate-scanner{border-color:#6c7797;background:#ffffff08;color:#e2e8f0;min-height:44px;padding-top:.65rem;padding-bottom:.65rem}
+    .home-landing #open-plate-scanner:hover{background:#ffffff14}
+    .home-landing .lookup-features{margin-top:1.4rem;gap:1rem}
+    .home-landing .lookup-feature{position:relative;flex-direction:column;gap:.8rem;background:#fff;border-color:#dde3ef;padding:1.2rem;border-radius:20px;box-shadow:0 8px 24px -24px #17213b80;transition:border-color .15s,box-shadow .15s}
+    .home-landing .lookup-feature:nth-child(2){background:#eef0ff;border-color:#d8dcf8}
+    .home-landing .lookup-feature:nth-child(3){background:#eaf3ee;border-color:#d0e2d7}
+    .home-landing .lookup-feature>svg{box-sizing:content-box;width:20px;height:20px;padding:.55rem;background:#eef2ff;border-radius:12px;margin:0}
+    .home-landing .lookup-feature:nth-child(2)>svg{background:#fff;color:#4338ca}
+    .home-landing .lookup-feature:nth-child(3)>svg{background:#fff;color:#23634b}
+    .home-landing .lookup-feature h2{font-size:.9rem}
+    .home-landing .lookup-feature p{font-size:.8rem;line-height:1.55}
+    .home-landing .lookup-feature a{font-size:.8rem}
+    @media(max-width:639px){.home-landing .lookup-features{gap:.65rem;margin-top:1rem}.home-landing .lookup-feature{flex-direction:row;gap:.8rem;padding:1rem}.home-landing .lookup-hero{gap:1.4rem}.home-landing .home-benefits{margin-top:.8rem}.home-landing .lookup-hero h1{max-width:16ch}}
     .vehicle-result{overflow:hidden;border:1px solid #d7dfec;border-radius:24px;background:#fff;box-shadow:0 16px 40px -28px #18284a70}
     .vehicle-result-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding:1.25rem 1.5rem;background:linear-gradient(120deg,#15233c,#303b68);color:#fff}
     .vehicle-result-head h2{font-size:1.2rem;font-weight:800;letter-spacing:-.025em}
@@ -33,19 +89,27 @@
 {% endblock %}
 
 {% block content %}
-<section class="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10 lg:px-8" aria-labelledby="lookup-heading">
+<section class="{{ 'home-landing' if not searched else '' }} mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-10 lg:px-8" aria-labelledby="lookup-heading">
     <div class="lookup-hero">
         <div class="min-w-0">
+            {% if not searched %}
+            <span class="home-eyebrow">Small alerts. Better connections.</span>
+            <h1 id="lookup-heading">Reach the owner.<br><span>Resolve the issue.</span></h1>
+            <p class="home-intro">Blocked driveway? Lights left on? Reach the vehicle owner with a message, photo, or urgent alert.</p>
+            <div class="home-benefits"><span><i data-lucide="shield-check" aria-hidden="true"></i> Private contact details</span><span><i data-lucide="search" aria-hidden="true"></i> Search without signing in</span></div>
+            {% else %}
             <h1 id="lookup-heading">Find a<br class="hidden lg:block"> vehicle owner</h1>
             <p class="mt-4 max-w-md text-base leading-relaxed text-slate-200 sm:text-lg">
                 Enter a registration number to message the owner or let them know about an urgent issue.
             </p>
+            {% endif %}
         </div>
         <form action="/search" method="GET" role="search" class="lookup-form">
+            {% if not searched %}<div class="home-search-heading"><span><i data-lucide="car-front" class="h-5 w-5" aria-hidden="true"></i></span><div><h2>Find a vehicle</h2><p>Start with the registration number.</p></div></div>{% endif %}
             <label for="search-plate" class="block text-sm font-bold text-slate-900">Vehicle registration number</label>
             <div class="lookup-field mt-2">
                 <span aria-hidden="true" class="grid place-items-center bg-indigo-700 px-3 text-xs font-bold tracking-wide text-white">IND</span>
-                <input id="search-plate" name="q" type="text" maxlength="30" required autocomplete="off"
+                <input id="search-plate" name="q" type="text" minlength="5" maxlength="11" required autocomplete="off"
                     autocapitalize="characters" spellcheck="false"
                     value="{{ query if query else '' }}" placeholder="GJ 01 AB 1234"
                     class="min-w-0 w-full bg-white px-3 py-3 font-mono text-base font-bold uppercase tracking-wide text-slate-900 placeholder:text-slate-500">
@@ -117,25 +181,7 @@
                     <p class="mt-2 text-center text-xs text-slate-600">You can send one message or alert to this vehicle as a guest.</p>
                     {% endif %}
 
-                    {% if current_user and current_user.id != vehicle.user_id and vehicle.owner and vehicle.owner.email %}
-                    <details class="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50/40">
-                        <summary class="cursor-pointer list-none flex items-center gap-2 px-4 py-3 text-sm font-bold text-indigo-800">
-                            <i data-lucide="mail" class="w-5 h-5"></i>
-                            Email owner
-                        </summary>
-                        <form action="/search/email-owner" method="post" class="space-y-3 border-t border-indigo-100 p-4">
-                            <input type="hidden" name="vehicle_number" value="{{ vehicle.vehicle_number }}">
-                            <label for="owner-email-message" class="block text-sm font-semibold text-slate-800">Your message</label>
-                            <textarea id="owner-email-message" name="message" required maxlength="500" rows="3"
-                                aria-describedby="owner-email-help"
-                                class="block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"></textarea>
-                            <p id="owner-email-help" class="text-xs text-slate-600">Up to 500 characters. Connectra keeps the owner's email address private.</p>
-                            <button type="submit" class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
-                                Send email
-                            </button>
-                        </form>
-                    </details>
-                    {% endif %}
+
                     </div>
                 </div>
 
@@ -185,16 +231,18 @@
             <div><h2>Urgent alerts</h2><p>Let an owner know about a blocked driveway, lights left on, or another urgent issue.</p></div>
         </div>
         <div class="lookup-feature">
-            <i data-lucide="car-front" aria-hidden="true"></i>
+            <i data-lucide="camera" aria-hidden="true"></i>
             <div>
-                <h2>Own a vehicle?</h2>
-                <a href="{{ '/dashboard' if current_user else '/register' }}" class="inline-flex min-h-11 items-center gap-1 font-semibold text-indigo-700 hover:underline">
-                    {{ 'Manage your vehicles' if current_user else 'Register your vehicle' }}
-                    <i data-lucide="arrow-right" aria-hidden="true" class="h-4 w-4"></i>
-                </a>
+                <h2>Show it with a photo</h2>
+                <p>Capture the issue and send a photo with your alert. Give the owner a clearer picture.</p>
             </div>
         </div>
     </div>
+    <section class="home-sticker" aria-labelledby="home-sticker-title">
+        <span class="home-sticker-icon"><i data-lucide="qr-code" class="h-9 w-9" aria-hidden="true"></i></span>
+        <div><h2 id="home-sticker-title">Your vehicle. One scan away.</h2><p>Add your vehicle and get a Connectra QR sticker. Let someone reach you about a parking or safety issue without displaying your phone number.</p></div>
+        <a href="{{ '/dashboard' if current_user else '/register' }}">{{ 'Get my QR sticker' if current_user else 'Register my vehicle' }}<i data-lucide="arrow-right" class="h-4 w-4" aria-hidden="true"></i></a>
+    </section>
     {% endif %}
 </section>
 
@@ -349,6 +397,7 @@
             {% endif %}
 
             <!-- Actions -->
+            <p id="alert-send-error" role="alert" class="text-sm text-red-700"></p>
             <div class="pt-2 flex items-center gap-3">
                 <button
                     type="button"
@@ -512,6 +561,8 @@ async function submitUrgentAlert(event) {
     const form = document.getElementById('urgentAlertForm');
     const btn = document.getElementById('btnSubmitAlert');
     const statusBox = document.getElementById('alertStatusBox');
+    const sendError = document.getElementById('alert-send-error');
+    sendError.textContent = '';
 
     if (btn.disabled) return;
     stopAlertCamera();
@@ -534,6 +585,10 @@ async function submitUrgentAlert(event) {
             throw new Error("Connectra couldn't confirm the alert. Check before sending it again.");
         }
         const data = await resp.json();
+        if (!resp.ok || !data.success) {
+            sendError.textContent = data.error || (typeof data.detail === 'string' ? data.detail : 'Check your details and try again.');
+            return;
+        }
 
         closeAlertModal();
         statusBox.classList.remove('hidden');
@@ -602,10 +657,7 @@ async function submitUrgentAlert(event) {
             statusBox.querySelector(".text-red-800").textContent = data.error || data.detail || "Could not dispatch alert.";
         }
     } catch (err) {
-        closeAlertModal();
-        statusBox.classList.remove('hidden');
-        statusBox.className = "mt-4 p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs";
-        statusBox.textContent = "Connectra couldn't confirm the alert. Check before sending it again.";
+        sendError.textContent = "Connectra couldn't confirm the alert. Check before sending it again.";
     } finally {
         ConnectraSending.stop(form);
         btn.disabled = false;
@@ -683,47 +735,35 @@ async function placeMaskedCall(vehicleNumber) {
 }
 
 let responsePollInterval = null;
-let secondsWaiting = 0;
-
 function startResponsePolling(alertId) {
-    if (responsePollInterval) clearInterval(responsePollInterval);
-    secondsWaiting = 0;
-
-    const timerElem = document.getElementById('waitingTimer');
-    const timerInterval = setInterval(() => {
-        secondsWaiting++;
-        const mins = String(Math.floor(secondsWaiting / 60)).padStart(2, '0');
-        const secs = String(secondsWaiting % 60).padStart(2, '0');
-        if (timerElem) timerElem.textContent = `${mins}:${secs}`;
-    }, 1000);
-
-    responsePollInterval = setInterval(async () => {
+    clearInterval(responsePollInterval);
+    let checking = false;
+    const started = Date.now();
+    async function update() {
+        if (document.hidden || checking) return;
+        checking = true;
         try {
-            const resp = await fetch(`/api/alert/status/${alertId}`);
-            const statusData = await resp.json();
-
-            if (statusData.found && (statusData.owner_response || statusData.is_resolved)) {
-                clearInterval(responsePollInterval);
-                clearInterval(timerInterval);
-
-                const tracker = document.getElementById('liveResponseTracker');
-                if (tracker) {
-                    const replyText = statusData.owner_response || "Acknowledged and resolved by owner.";
-                    tracker.className = "p-3.5 bg-emerald-50 rounded-xl border-2 border-emerald-400 text-emerald-950 shadow-sm animate-fadeIn";
-                    tracker.innerHTML = `
-                        <div class="flex items-center gap-2">
-                            <span class="text-xl">🏃</span>
-                            <div>
-                                <span class="text-xs font-black text-emerald-950 block">Owner Responded: "${replyText}"</span>
-                                <span class="text-[11px] text-emerald-800">The vehicle owner has confirmed and is attending to the car!</span>
-                            </div>
-                        </div>
-                    `;
-                }
+            const response = await fetch('/api/alert/status/' + alertId, {cache:'no-store'});
+            if (!response.ok) return;
+            const data = await response.json();
+            if (!data.found) { clearInterval(responsePollInterval); return; }
+            const tracker = document.getElementById('liveResponseTracker');
+            if (!tracker) { clearInterval(responsePollInterval); return; }
+            if (data.owner_response || data.is_resolved) {
+                tracker.className = 'p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-emerald-950';
+                tracker.textContent = (data.is_resolved ? 'Resolved: ' : 'Owner replied: ') + (data.owner_response || 'The owner marked this issue resolved.');
+            } else {
+                const timer = document.getElementById('waitingTimer');
+                const seconds = Math.floor((Date.now() - started) / 1000);
+                if (timer) timer.textContent = String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
             }
-        } catch (e) {}
-    }, 2000);
+            if (data.is_resolved) clearInterval(responsePollInterval);
+        } catch {} finally { checking = false; }
+    }
+    responsePollInterval = setInterval(update, 7000);
+    update();
 }
+window.addEventListener('pagehide', () => clearInterval(responsePollInterval));
 </script>
 {% endif %}
 {% include "partials/plate_scanner.html" %}

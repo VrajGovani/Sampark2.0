@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/vehicle_proof_fields.html" import proof_fields %}
 
 {% block title %}Register - Connectra{% endblock %}
 
@@ -16,7 +17,7 @@
         </div>
 
         <!-- STEP 1: Registration Form -->
-        <form id="register-form" action="/register" method="POST" class="space-y-4">
+        <form id="register-form" action="/register" method="POST" enctype="multipart/form-data" class="space-y-4">
             <input type="hidden" name="next" value="{{ next_url if next_url else '' }}">
             {% if invite %}<input type="hidden" name="invite" value="{{ invite }}">{% endif %}
 
@@ -68,11 +69,12 @@
                     </span>
                     <input type="text" id="reg-vehicle" name="vehicle_number"
                         value="{{ prefill_vehicle if prefill_vehicle else '' }}" placeholder="e.g. MH 02 AB 1234"
-                        maxlength="24" autocomplete="off" aria-describedby="register-plate-help"
+                        minlength="5" maxlength="11" autocomplete="off" aria-describedby="register-plate-help"
                         autocapitalize="characters"
                         class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-slate-900 font-medium uppercase tracking-wider transition" />
                 </div>
                 <p id="register-plate-help" class="mt-2 text-xs text-slate-600">Use a plate such as GJ 01 AB 1234 or 22 BH 1234 AA.</p>
+                <div id="signup-proofs" class="mt-3">{{ proof_fields('signup', false) }}</div>
             </div>{% endif %}
 
             <div>
@@ -129,6 +131,20 @@
     const password = document.getElementById('reg-password');
     const confirmation = document.getElementById('reg-confirm-password');
     const error = document.getElementById('password-match-error');
+    const plate = document.getElementById('reg-vehicle');
+    if (plate) {
+        const proofs = document.getElementById('signup-proofs');
+        const rc = document.getElementById('signup-rc');
+        const syncProofs = () => {
+            const hasPlate = Boolean(plate.value.trim());
+            proofs.hidden = !hasPlate;
+            rc.required = hasPlate;
+            proofs.querySelectorAll('input').forEach(input => { input.disabled = !hasPlate; });
+        };
+        plate.addEventListener('input', syncProofs);
+        window.addEventListener('pageshow', syncProofs);
+        syncProofs();
+    }
     function checkMatch() {
         const mismatch = confirmation.value.length > 0 && confirmation.value !== password.value;
         confirmation.setCustomValidity(mismatch ? 'Passwords do not match.' : '');

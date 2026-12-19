@@ -1,16 +1,20 @@
 import hashlib
+import logging
 import secrets
 import re
 import jwt
 from urllib.parse import urlencode
 from datetime import datetime, timedelta
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Request, Depends, Form, Query, responses, status
+
+logger = logging.getLogger(__name__)
+from fastapi import APIRouter, HTTPException, Request, Depends, File, Form, Query, UploadFile, responses, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import User, Vehicle, OTPVerification, RegistrationLink, PushSubscription, VehicleEmailInvite
+from ..models import User, Vehicle, OTPVerification, RegistrationLink, PushSubscription, VehicleEmailInvite, SignupVehicleProof
+from ..vehicle_verification import attach_signup_vehicle, required_proofs
 from ..account_security import PRIVATE_HEADERS, allow_attempt, check_form, form_token, public_base_url, token_digest
 from ..email_service import send_account_link_email
 from ..auth import (
@@ -112,9 +116,7 @@ def complete_registration_link(request, code, db):
     db.add(user)
     try:
         db.flush()
-        if record.vehicle_number:
-            db.add(Vehicle(user_id=user.id, vehicle_number=record.vehicle_number,
-                           contact_phone=record.phone, notes="Default registration"))
+        attach_signup_vehicle(db, record, user)
         token = create_session_token(user)
         db.commit()
     except IntegrityError:
@@ -125,6 +127,7 @@ def complete_registration_link(request, code, db):
     response.set_cookie("sampark_token", token, httponly=True, secure=request.url.scheme == "https",
                         max_age=30 * 86400, samesite="lax")
     response.delete_cookie(FIREBASE_TOKEN_COOKIE)
+    response.delete_cookie(f"connectra_signup_{record.id}")
     return response
 
 def is_safe_redirect(url: Optional[str]) -> bool:
@@ -174,11 +177,15 @@ def login_submit(
     db: Session = Depends(get_db)
 ):
     identifier = phone.strip()
+    if re.fullmatch(r"[+0-9 ()-]+", identifier):
+        identifier = clean_phone_for_sms(identifier)
+    valid_identifier = (bool(re.fullmatch(r"[0-9]{10}", identifier)) or
+                        (len(identifier) <= 120 and bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", identifier))))
     
     # Allow logging in with phone or email
     user = db.query(User).filter(
         (User.phone == identifier) | (User.email == identifier.lower())
-    ).first()
+    ).first() if valid_identifier and len(password.encode('utf-8')) <= 72 else None
 
     if not user or not verify_password(password, user.hashed_password):
         return templates.TemplateResponse(
@@ -187,7 +194,8 @@ def login_submit(
                 "request": request,
                 "current_user": None,
                 "next_url": next or "",
-                "error": "Invalid phone number / email or password. Please try again."
+                "error": "Invalid phone number / email or password. Please try again.",
+                "identifier": phone[:120],
             },
             status_code=400
         )
@@ -288,6 +296,8 @@ def register_submit(
     vehicle_number: Optional[str] = Form(None),
     next: Optional[str] = Form(None),
     invite: str = Form("", max_length=100),
+    rc_document: Optional[UploadFile] = File(None),
+    supporting_document: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
 ):
     name = name.strip()
@@ -323,6 +333,12 @@ def register_submit(
 
     if error:
         return registration_page(request, vehicle_number or "", next or "", name, phone, email, error, 400, invite)
+
+    if vehicle:
+        try:
+            rc, supporting = required_proofs(rc_document, supporting_document)
+        except HTTPException as exc:
+            return registration_page(request, vehicle, next or "", name, phone, email, exc.detail, exc.status_code, invite)
 
     now = datetime.utcnow()
     recent = db.query(OTPVerification).filter(
@@ -360,7 +376,13 @@ def register_submit(
     )
     db.add(record)
     db.flush()
+    if vehicle:
+        db.query(SignupVehicleProof).filter(SignupVehicleProof.registration_id.in_(
+            db.query(OTPVerification.id).filter(OTPVerification.expires_at <= now)
+        )).delete(synchronize_session=False)
+        db.add(SignupVehicleProof(registration_id=record.id, rc=rc, supporting=supporting))
     if not send_registration_email(request, db, record):
+        db.query(SignupVehicleProof).filter_by(registration_id=record.id).delete()
         db.delete(record)
         db.commit()
         return registration_page(request, vehicle, next or "", name, phone, email,
@@ -377,6 +399,11 @@ def register_submit(
         FIREBASE_TOKEN_COOKIE, firebase_token, max_age=int(VERIFICATION_LIFETIME.total_seconds()),
         httponly=True, secure=request.url.scheme == "https", samesite="lax",
     )
+    response.set_cookie(
+        f"connectra_signup_{record.id}", firebase_token,
+        max_age=int(VERIFICATION_LIFETIME.total_seconds()),
+        httponly=True, secure=request.url.scheme == "https", samesite="lax",
+    )
     return response
 
 
@@ -384,23 +411,49 @@ def firebase_token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def pending_email_registration(request, db, challenge):
+def pending_email_registration(request, db, challenge, allow_completed=False):
     try:
         claims = jwt.decode(challenge, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError:
-        return None
-    token = request.cookies.get(FIREBASE_TOKEN_COOKIE)
-    if not token or not secrets.compare_digest(firebase_token_hash(token), claims.get("firebase_token_hash", "")):
+        logger.info("Signup continuation unavailable: invalid or expired challenge.")
         return None
     record_id = claims.get("email_registration_id")
-    if not isinstance(record_id, int):
+    if type(record_id) is not int:
+        return None
+    token = request.cookies.get(f"connectra_signup_{record_id}") or request.cookies.get(FIREBASE_TOKEN_COOKIE)
+    if not token or not secrets.compare_digest(firebase_token_hash(token), claims.get("firebase_token_hash", "")):
+        logger.info("Signup continuation unavailable: original browser cookie missing or replaced.")
         return None
     record = db.get(OTPVerification, record_id)
-    if not record or record.is_used or not record.email or record.otp_code not in {FIREBASE_REGISTRATION_MARKER, "pending", "verified"}:
+    if not record or (record.is_used and not allow_completed) or not record.email or record.otp_code not in {FIREBASE_REGISTRATION_MARKER, "pending", "verified"}:
+        logger.info("Signup continuation unavailable: registration missing or already consumed.")
         return None
     if record.expires_at <= datetime.utcnow():
+        logger.info("Signup continuation unavailable: registration expired.")
         return None
     return record
+
+
+def continue_completed_registration(request, db, record, next_url):
+    user = db.query(User).filter_by(email=record.email, phone=record.phone,
+                                    hashed_password=record.hashed_password).first()
+    if not user or not record.is_used or record.otp_code != "verified":
+        return responses.RedirectResponse("/login?error=Please+sign+in+to+continue.", status_code=303)
+    consumed = db.query(OTPVerification).filter(
+        OTPVerification.id == record.id, OTPVerification.is_used.is_(True),
+        OTPVerification.otp_code == "verified", OTPVerification.expires_at > datetime.utcnow(),
+    ).update({OTPVerification.otp_code: "continued"}, synchronize_session=False)
+    if not consumed:
+        db.rollback()
+        return responses.RedirectResponse("/login?error=Please+sign+in+to+continue.", status_code=303)
+    db.commit()
+    target = next_url if is_safe_redirect(next_url) else "/dashboard?success=Email+verified!"
+    response = responses.RedirectResponse(target, status_code=303)
+    response.delete_cookie(FIREBASE_TOKEN_COOKIE)
+    response.delete_cookie(f"connectra_signup_{record.id}")
+    response.set_cookie("sampark_token", create_session_token(user), httponly=True,
+                        secure=request.url.scheme == "https", max_age=30 * 86400, samesite="lax")
+    return response
 
 
 def email_verification_page(request, record, challenge, next_url, error=None, success=None, status_code=200):
@@ -428,9 +481,11 @@ def verify_otp_page(
 ):
     if get_current_user(request, db):
         return responses.RedirectResponse(url="/dashboard", status_code=303)
-    record = pending_email_registration(request, db, challenge)
+    record = pending_email_registration(request, db, challenge, allow_completed=True)
     if not record:
-        return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)
+        return responses.RedirectResponse(url="/login?error=Your+signup+session+expired.+If+you+verified+your+email,+sign+in+to+your+account.", status_code=303)
+    if record.is_used:
+        return continue_completed_registration(request, db, record, next)
     return email_verification_page(request, record, challenge, next)
 
 
@@ -443,14 +498,16 @@ def verify_otp_submit(
 ):
     if get_current_user(request, db):
         return responses.RedirectResponse(url="/dashboard", status_code=303)
-    record = pending_email_registration(request, db, challenge)
+    record = pending_email_registration(request, db, challenge, allow_completed=True)
     if not record:
-        return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)
+        return responses.RedirectResponse(url="/login?error=Your+signup+session+expired.+If+you+verified+your+email,+sign+in+to+your+account.", status_code=303)
 
+    if record.is_used:
+        return continue_completed_registration(request, db, record, next)
     verified = record.otp_code == "verified"
     if record.otp_code == FIREBASE_REGISTRATION_MARKER:
         try:
-            verified = is_email_verified(request.cookies[FIREBASE_TOKEN_COOKIE], record.email)
+            verified = is_email_verified(request.cookies.get(f"connectra_signup_{record.id}") or request.cookies[FIREBASE_TOKEN_COOKIE], record.email)
         except FirebaseEmailError:
             return email_verification_page(request, record, challenge, next,
                 error="We couldn't check your email verification. Try again.", status_code=503)
@@ -466,7 +523,9 @@ def verify_otp_submit(
         OTPVerification.expires_at > datetime.utcnow(),
     ).update({OTPVerification.is_used: True}, synchronize_session=False)
     if not consumed:
-        return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)
+        db.rollback()
+        db.refresh(record)
+        return continue_completed_registration(request, db, record, next)
 
     user = User(
         name=record.name,
@@ -478,13 +537,7 @@ def verify_otp_submit(
     db.add(user)
     try:
         db.flush()
-        if record.vehicle_number:
-            db.add(Vehicle(
-                user_id=user.id,
-                vehicle_number=record.vehicle_number,
-                contact_phone=record.phone,
-                notes="Default registration",
-            ))
+        attach_signup_vehicle(db, record, user)
         token = create_session_token(user)
         db.commit()
     except IntegrityError:
@@ -497,6 +550,7 @@ def verify_otp_submit(
     target = next if is_safe_redirect(next) else "/dashboard?success=Email+verified!"
     response = responses.RedirectResponse(url=target, status_code=303)
     response.delete_cookie(FIREBASE_TOKEN_COOKIE)
+    response.delete_cookie(f"connectra_signup_{record.id}")
     response.set_cookie("sampark_token", token, httponly=True, max_age=30 * 86400, samesite="lax")
     return response
 
@@ -508,9 +562,11 @@ def resend_otp(
     next: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    record = pending_email_registration(request, db, challenge)
+    record = pending_email_registration(request, db, challenge, allow_completed=True)
     if not record:
-        return responses.RedirectResponse(url="/register?error=Start+a+new+email+verification.", status_code=303)
+        return responses.RedirectResponse(url="/login?error=Your+signup+session+expired.+If+you+verified+your+email,+sign+in+to+your+account.", status_code=303)
+    if record.is_used:
+        return continue_completed_registration(request, db, record, next)
 
     now = datetime.utcnow()
     updated = db.query(OTPVerification).filter(

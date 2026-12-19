@@ -10,7 +10,7 @@
                 <i data-lucide="lock" class="w-6 h-6"></i>
             </div>
             <h1 class="text-3xl font-bold tracking-tight text-slate-900">Sign in</h1>
-            <p class="text-sm text-slate-600 mt-2">Search for vehicle owners or manage your vehicles.</p>
+            <p class="text-sm text-slate-600 mt-2">Chat with vehicle owners or manage your vehicles.</p>
         </div>
 
         <form action="/login" method="POST" class="space-y-4">
@@ -28,6 +28,8 @@
                     <input
                         type="text"
                         id="login-phone" name="phone" autocomplete="username"
+                        value="{{ identifier | default('') }}"
+                        maxlength="120"
                         required
                         placeholder="Mobile number or email address"
                         class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-slate-900 font-medium transition"
@@ -46,6 +48,7 @@
                     <input
                         type="password"
                         id="login-password" name="password" autocomplete="current-password"
+                        maxlength="72"
                         required
                         placeholder="••••••••"
                         class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-slate-900 font-medium transition"
