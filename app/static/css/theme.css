@@ -31,6 +31,8 @@ body.app-shell {
 }
 
 .app-shell .site-header > div { min-height: 76px; }
+.mobile-nav-toggle { display: none; }
+.mobile-nav-close-icon { display: none; }
 .app-shell .site-header [aria-label="Connectra home"] .text-slate-900 { color: var(--app-ink); }
 .app-shell .site-header [aria-label="Connectra home"] .text-indigo-600 { color: #4f46e5; }
 
@@ -180,4 +182,75 @@ body.app-shell {
         gap: .2rem;
     }
     .app-shell .site-header .app-nav-auth .app-nav-link { min-width: 0; padding-inline: .25rem; }
+}
+
+@media (max-width: 767px) {
+    .app-shell .site-header[data-mobile-menu] { z-index: 40; }
+    .app-shell .site-header[data-mobile-menu] > div {
+        min-height: 56px;
+        padding-block: 6px;
+        flex-wrap: nowrap;
+    }
+    .app-shell .site-header[data-mobile-menu] [aria-label="Connectra home"] > div:first-child {
+        width: 36px;
+        height: 36px;
+    }
+    .mobile-nav-toggle:not([hidden]) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 8px 12px;
+        border: 1px solid #d7dff0;
+        border-radius: 12px;
+        background: #eef2fa;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 650;
+    }
+    .mobile-nav-toggle[aria-expanded="true"] .mobile-nav-open-icon { display: none; }
+    .mobile-nav-toggle[aria-expanded="true"] .mobile-nav-close-icon { display: block; }
+    .app-shell .site-header[data-mobile-menu] .app-nav {
+        display: none;
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 16px;
+        left: 16px;
+        width: auto;
+        max-width: 360px;
+        max-height: calc(100dvh - 80px);
+        overflow-y: auto;
+        margin-left: auto;
+        padding: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        background: #f8faff;
+        border-radius: 16px;
+        box-shadow: 0 16px 40px #17233c26;
+    }
+    .app-shell .site-header[data-mobile-menu] .app-nav.is-open { display: grid; }
+    .app-shell .site-header[data-mobile-menu] .app-nav > a,
+    .app-shell .site-header[data-mobile-menu] .app-nav:not(.app-nav-auth) > a:first-child {
+        display: inline-flex;
+        justify-content: flex-start;
+        gap: 8px;
+        padding: 10px 12px;
+        font-size: 14px;
+        min-height: 44px;
+    }
+    .app-shell .site-header[data-mobile-menu] .app-nav :is(a[href="/dashboard"], a[href="/alerts"]) span.hidden {
+        display: inline;
+    }
+    .app-shell .site-header[data-mobile-menu] a[href="/logout"] .sr-only {
+        position: static;
+        width: auto;
+        height: auto;
+        padding: 0;
+        margin: 0;
+        overflow: visible;
+        clip: auto;
+        white-space: normal;
+    }
 }

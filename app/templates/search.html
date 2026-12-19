@@ -691,9 +691,10 @@ async function placeMaskedCall(vehicleNumber) {
                 </div>
                 <div>
                     <span class="font-bold text-sm block">📞 Phone Ringing!</span>
-                    <span class="text-[11px] text-emerald-700">${data.message}</span>
+                    <span class="text-[11px] text-emerald-700" data-call-message></span>
                 </div>
             `;
+            box.querySelector('[data-call-message]').textContent = data.message || 'Call initiated.';
             btnText.textContent = "Call in Progress...";
         } else {
             box.className = "mt-4 p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs flex items-center gap-3";
@@ -703,15 +704,16 @@ async function placeMaskedCall(vehicleNumber) {
                 </div>
                 <div>
                     <span class="font-bold text-sm block">Call Failed</span>
-                    <span class="text-[11px] text-red-700">${data.error || "Could not bridge call."}</span>
+                    <span class="text-[11px] text-red-700" data-call-error></span>
                 </div>
             `;
+            box.querySelector('[data-call-error]').textContent = data.error || 'Could not bridge call.';
             btn.disabled = false;
             btnText.textContent = "📞 Masked Voice Call";
         }
     } catch (err) {
         box.className = "mt-4 p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs flex items-center gap-3";
-        box.innerHTML = `<div><span class="font-bold block">Network Error</span><span class="text-[11px]">${err.message}</span></div>`;
+        box.innerHTML = '<div><span class="font-bold block">Network Error</span><span class="text-[11px]">Please check your connection and try again.</span></div>';
         btn.disabled = false;
         btnText.textContent = "📞 Masked Voice Call";
     }

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from ..auth import get_current_user
+from ..account_security import allow_attempt
 from ..database import get_db
 from ..models import ChatMessage, UnreadChat, User, Vehicle, VehicleChat
 from ..templates_engine import templates
@@ -167,6 +168,10 @@ def send_message(
     body = payload.message.strip()
     if not 1 <= len(body) <= 1000 or "\x00" in body:
         raise HTTPException(400, "Enter a message of 1 to 1,000 characters.")
+    if not vehicle.is_active:
+        raise HTTPException(409, "Vehicle lookup is paused. You can still read this conversation.")
+    if not allow_attempt(db, f"chat-send:{user.id}", maximum=30, seconds=60):
+        raise HTTPException(429, "You're sending messages too quickly. Please wait a minute.")
 
     if chat is None:
         chat = VehicleChat(vehicle_id=vehicle_id, visitor_id=visitor_id)
@@ -179,9 +184,6 @@ def send_message(
             vehicle, chat = get_thread(db, vehicle_id, visitor_id, user)
             if chat is None:
                 raise
-
-    if not vehicle.is_active:
-        raise HTTPException(409, "Vehicle lookup is paused. You can still read this conversation.")
 
     # Serialize sends in each thread so polling sees message IDs in commit order.
     chat.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)

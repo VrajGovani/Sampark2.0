@@ -116,7 +116,7 @@
         <div class="mt-6 pt-5 border-t border-slate-100 text-center">
             <p class="text-sm text-slate-500">
                 Already registered?
-                <a href="/login{{ ('?next=' + next_url) if next_url else '' }}"
+                <a href="/login{% if next_url %}?next={{ next_url | urlencode }}{% endif %}"
                     class="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline">
                     Sign in here
                 </a>

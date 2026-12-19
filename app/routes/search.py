@@ -4,6 +4,8 @@ import jwt
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 from typing import Optional
+import logging
+from xml.sax.saxutils import escape, quoteattr
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Depends, Query, Form, File, UploadFile, responses, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,6 +22,7 @@ from ..account_security import public_base_url, form_token, check_form, token_di
 from ..push_service import queue_notification
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 TRACK_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow"}
 
@@ -232,11 +235,15 @@ def get_twiml_endpoint(
     """
     Public TwiML webhook endpoint for Twilio Voice bridging.
     """
-    plate_text = f"for vehicle {vehicle}" if vehicle else ""
+    if (not re.fullmatch(r"\+[0-9]{10,15}", to) or
+            not re.fullmatch(r"\+[0-9]{10,15}", caller_id) or
+            (vehicle and not valid_vehicle_number(vehicle))):
+        raise HTTPException(400, "Invalid call details.")
+    plate_text = escape(f"for vehicle {vehicle}" if vehicle else "")
     xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Response>
     <Say voice="Polly.Aditi" language="en-IN">Connecting your masked call to the vehicle owner {plate_text}. Please hold.</Say>
-    <Dial callerId="{caller_id}" timeout="30">
+    <Dial callerId={quoteattr(caller_id)} timeout="30">
         <Number>{to}</Number>
     </Dial>
 </Response>"""
@@ -279,6 +286,10 @@ def api_masked_call(
     caller_phone = current_user.phone
     owner_phone = vehicle.contact_phone
 
+    if (not allow_attempt(db, f"masked-call-user:{current_user.id}", maximum=3, seconds=300) or
+            not allow_attempt(db, f"masked-call-owner:{vehicle.user_id}", maximum=10, seconds=3600)):
+        return responses.JSONResponse(status_code=429, content={"success": False, "error": "Call limit reached. Please try again later."})
+
     # Initiate masked call bridging via Twilio
     result = initiate_masked_call(
         caller_phone=caller_phone,
@@ -301,14 +312,13 @@ def api_masked_call(
         return {
             "success": True,
             "message": "📞 Call initiated! Pick up your ringing phone to speak with the vehicle owner.",
-            "details": result
         }
     else:
         return responses.JSONResponse(
             status_code=400,
             content={
                 "success": False,
-                "error": result.get("error", "Failed to initiate call.")
+                "error": "We couldn't connect the call. Please send an alert or try again later."
             }
         )
 
@@ -429,6 +439,10 @@ def api_send_alert(
             status_code=400,
             content={"success": False, "error": "Choose an alert reason and keep the message within 500 characters."},
         )
+    if current_user:
+        if (not allow_attempt(db, f"alert-user:{current_user.id}", maximum=5, seconds=60) or
+                not allow_attempt(db, f"alert-user-hour:{current_user.id}", maximum=30, seconds=3600)):
+            return responses.JSONResponse(status_code=429, content={"success": False, "error": "You've sent several alerts. Please wait before sending another."})
     if photo and photo.filename:
         check_form(request, csrf)
     photo_data = prepare_photo(photo)
@@ -481,22 +495,35 @@ def api_send_alert(
             content={"success": False, "error": "We couldn't save your alert. Please try again."}
         )
 
-    queue_notification(background_tasks, db, vehicle.owner, 'alert')
-    for share in db.query(VehicleShare).filter_by(vehicle_id=vehicle.id, accepted=True):
-        if not current_user or share.user_id != current_user.id:
-            queue_notification(background_tasks, db, share.member, 'alert')
-    email_status = dispatch_owner_email(db, current_user.id if current_user else None, vehicle, message, request,
-                                        reason=reason, sender_phone=sender_contact_info or "", photo_data=photo_data, alert_id=alert.id)
+    # The saved alert must stay successful if a notification provider is unavailable.
+    try:
+        queue_notification(background_tasks, db, vehicle.owner, 'alert')
+        for share in db.query(VehicleShare).filter_by(vehicle_id=vehicle.id, accepted=True):
+            if not current_user or share.user_id != current_user.id:
+                queue_notification(background_tasks, db, share.member, 'alert')
+    except Exception as error:
+        db.rollback()
+        logger.warning("Alert push unavailable (%s).", type(error).__name__)
+    try:
+        email_status = dispatch_owner_email(db, current_user.id if current_user else None, vehicle, message, request,
+                                            reason=reason, sender_phone=sender_contact_info or "", photo_data=photo_data, alert_id=alert.id)
+    except Exception as error:
+        db.rollback()
+        email_status = "failed"
+        logger.warning("Alert email unavailable (%s).", type(error).__name__)
 
     # 4. Dispatch WhatsApp Alert if CallMeBot or similar is configured
     if vehicle.contact_phone:
-        send_vehicle_alert_whatsapp(
-            phone=vehicle.contact_phone,
-            vehicle_number=clean_v,
-            reason=reason.strip(),
-            custom_message=message.strip() if message else "",
-            sender_phone=sender_contact_info or ""
-        )
+        try:
+            send_vehicle_alert_whatsapp(
+                phone=vehicle.contact_phone,
+                vehicle_number=clean_v,
+                reason=reason.strip(),
+                custom_message=message.strip() if message else "",
+                sender_phone=sender_contact_info or ""
+            )
+        except Exception as error:
+            logger.warning("Alert WhatsApp unavailable (%s).", type(error).__name__)
 
     tracking_url = None
     if not current_user:

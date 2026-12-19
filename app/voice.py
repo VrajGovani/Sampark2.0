@@ -74,7 +74,6 @@ def initiate_masked_call(caller_phone: str, owner_phone: str, vehicle_number: st
 
             if resp.status_code in (200, 201) and resp_data.get("sid"):
                 print(f"\n📞 [Masked Call] Successfully initiated! Call SID: {resp_data.get('sid')}")
-                print(f"   Caller: {caller_e164} <---> Virtual: {twilio_number} <---> Owner: {owner_e164}\n")
                 return {
                     "success": True,
                     "call_sid": resp_data.get("sid"),

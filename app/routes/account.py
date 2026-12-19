@@ -215,7 +215,8 @@ def update_profile(request: Request, name: str = Form(..., max_length=100), phon
     check_form(request, csrf, user)
     if values["phone"] != user.phone and not sensitive_action(request, db, user, csrf, current_password):
         error = "Confirm your current password to change your mobile number."
-    elif not values["name"] or len(values["phone"]) != 10:
+    elif (not values["name"] or not re.fullmatch(r"[+0-9 ().-]+", phone.strip()) or
+          not re.fullmatch(r"[0-9]{10}", values["phone"])):
         error = "Enter your name and a valid 10-digit mobile number."
     if error:
         return settings_page(request, user, profile=values, error=error, status_code=400)

@@ -3,6 +3,7 @@ import os
 import hashlib
 import hmac
 import time
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 import jwt
@@ -12,7 +13,22 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import User
 
-SECRET_KEY = os.getenv("SECRET_KEY", "sampark-super-secure-secret-key-change-in-prod-2026")
+def session_secret():
+    configured = os.getenv("SECRET_KEY", "").strip()
+    if configured:
+        if len(configured) < 32 or configured in {
+            "replace-with-a-long-random-secret",
+            "sampark-super-secure-secret-key-change-in-prod-2026",
+        }:
+            raise RuntimeError("Set SECRET_KEY to a private random value of at least 32 characters.")
+        return configured
+    if os.getenv("VERCEL") == "1" or os.getenv("RENDER") == "true":
+        raise RuntimeError("Set SECRET_KEY before starting the hosted application.")
+    # Development without an .env must never use a publicly known signing key.
+    return secrets.token_urlsafe(48)
+
+
+SECRET_KEY = session_secret()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_DAYS = 30
 

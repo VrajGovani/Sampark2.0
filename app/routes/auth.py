@@ -3,7 +3,7 @@ import logging
 import secrets
 import re
 import jwt
-from urllib.parse import urlencode
+from urllib.parse import urlencode, unquote
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -131,8 +131,19 @@ def complete_registration_link(request, code, db):
     return response
 
 def is_safe_redirect(url: Optional[str]) -> bool:
-    """Ensure redirect URL starts with / and not // to prevent open redirect vulnerabilities."""
-    return bool(url and url.startswith("/") and not url.startswith("//"))
+    """Allow local paths, including after browser URL normalization."""
+    if not url or len(url) > 2048:
+        return False
+    decoded = url
+    for _ in range(4):
+        if (not decoded.startswith("/") or decoded.startswith("//") or
+                "\\" in decoded or any(ord(char) < 32 or ord(char) == 127 for char in decoded)):
+            return False
+        unquoted = unquote(decoded)
+        if unquoted == decoded:
+            return True
+        decoded = unquoted
+    return False
 
 def mask_email_for_display(email: str) -> str:
     cleaned = (email or "").strip().lower()
@@ -179,6 +190,14 @@ def login_submit(
     identifier = phone.strip()
     if re.fullmatch(r"[+0-9 ()-]+", identifier):
         identifier = clean_phone_for_sms(identifier)
+    client_ip = request.client.host if request.client else "unknown"
+    if (not allow_attempt(db, f"login-ip:{client_ip}", maximum=40, seconds=900) or
+            not allow_attempt(db, f"login-identity:{identifier.lower()}", maximum=10, seconds=900)):
+        return templates.TemplateResponse("login.html", {
+            "request": request, "current_user": None, "next_url": next or "",
+            "identifier": phone[:120],
+            "error": "Too many sign-in attempts. Please wait 15 minutes and try again.",
+        }, status_code=429, headers={"Retry-After": "900", "Cache-Control": "no-store"})
     valid_identifier = (bool(re.fullmatch(r"[0-9]{10}", identifier)) or
                         (len(identifier) <= 120 and bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", identifier))))
     
@@ -211,6 +230,7 @@ def login_submit(
         key="sampark_token",
         value=token,
         httponly=True,
+        secure=request.url.scheme == "https",
         max_age=30 * 86400,
         samesite="lax"
     )
@@ -288,10 +308,10 @@ def registration_invitation(db, invite):
 @router.post("/register")
 def register_submit(
     request: Request,
-    name: str = Form(...),
-    phone: str = Form(...),
-    password: str = Form(...),
-    email: str = Form(...),
+    name: str = Form(..., max_length=100),
+    phone: str = Form(..., max_length=30),
+    password: str = Form(..., max_length=200),
+    email: str = Form(..., max_length=120),
     confirm_password: str = Form("", max_length=200),
     vehicle_number: Optional[str] = Form(None),
     next: Optional[str] = Form(None),
@@ -301,6 +321,7 @@ def register_submit(
     db: Session = Depends(get_db),
 ):
     name = name.strip()
+    valid_phone_characters = bool(re.fullmatch(r"[+0-9 ().-]+", phone.strip()))
     phone = clean_phone_for_sms(phone)
     email = email.strip().lower()
     if invite:
@@ -312,7 +333,7 @@ def register_submit(
         vehicle_number = None
     vehicle = clean_vehicle_number(vehicle_number or "")
 
-    if not name or len(name) > 100 or len(phone) != 10:
+    if not name or len(name) > 100 or not valid_phone_characters or not re.fullmatch(r"[0-9]{10}", phone):
         error = "Enter a valid name and 10-digit mobile number."
     elif vehicle_number and vehicle_number.strip() and not valid_vehicle_number(vehicle_number):
         error = PLATE_HELP
@@ -446,12 +467,13 @@ def continue_completed_registration(request, db, record, next_url):
     if not consumed:
         db.rollback()
         return responses.RedirectResponse("/login?error=Please+sign+in+to+continue.", status_code=303)
+    token = create_session_token(user)
     db.commit()
     target = next_url if is_safe_redirect(next_url) else "/dashboard?success=Email+verified!"
     response = responses.RedirectResponse(target, status_code=303)
     response.delete_cookie(FIREBASE_TOKEN_COOKIE)
     response.delete_cookie(f"connectra_signup_{record.id}")
-    response.set_cookie("sampark_token", create_session_token(user), httponly=True,
+    response.set_cookie("sampark_token", token, httponly=True,
                         secure=request.url.scheme == "https", max_age=30 * 86400, samesite="lax")
     return response
 
@@ -551,7 +573,7 @@ def verify_otp_submit(
     response = responses.RedirectResponse(url=target, status_code=303)
     response.delete_cookie(FIREBASE_TOKEN_COOKIE)
     response.delete_cookie(f"connectra_signup_{record.id}")
-    response.set_cookie("sampark_token", token, httponly=True, max_age=30 * 86400, samesite="lax")
+    response.set_cookie("sampark_token", token, httponly=True, secure=request.url.scheme == "https", max_age=30 * 86400, samesite="lax")
     return response
 
 

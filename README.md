@@ -8,7 +8,7 @@ A Python & FastAPI application. It allows vehicle owners to register their vehic
 
 - **Backend**: [FastAPI](https://fastapi.tiangolo.com/) (Python 3.13)
 - **Database**: SQLite (built-in, with SQLAlchemy ORM) &rarr; ready to switch to PostgreSQL
-- **Frontend**: Server-rendered Jinja2 Templates + Tailwind CSS (via CDN) + Lucide Icons
+- **Frontend**: Server-rendered Jinja2 templates, locally built Tailwind CSS, and Lucide icons
 - **Authentication**: JWT Cookie session auth + `bcrypt` password hashing
 - **Server**: Uvicorn ASGI server
 
@@ -20,18 +20,18 @@ A Python & FastAPI application. It allows vehicle owners to register their vehic
    - Visitors land on `/` and can immediately enter any vehicle registration number (e.g. `DL 01 AB 1234` or `MH 12 XY 9999`).
    - Normalizes input (ignores spaces, hyphens, lowercase) so matches are accurate.
    - If found:
-     - Displays owner's contact number prominently.
-     - Quick action buttons: **Call Directly** (`tel:`), **WhatsApp Message**, and **Copy Number**.
+     - Displays a masked contact number and the public vehicle note.
+     - Offers a one-time guest alert with an optional callback number and photo; chatting requires sign-in.
      - Displays optional owner notes (e.g., parking instructions).
    - If not found:
      - Displays a helpful alert with a direct prompt for the owner to register.
 
 2. **Separate Owner Portal (Add / Manage Vehicles)**:
-   - **Sign Up / Sign In**: Phone number + password authentication.
+   - **Sign Up / Sign In**: Verified email registration; sign in with a mobile number or email and password.
    - **Owner Dashboard**:
-     - Add new vehicles with customizable contact numbers and emergency notes.
+     - Submit new vehicles with an RC document for founder approval, contact numbers, and public notes.
      - View all registered vehicles.
-     - One-click "Preview Lookup" to test what visitors see when searching.
+     - Manage vehicle visibility, QR stickers, and shared access.
      - Remove / manage registered vehicles.
 
 3. **REST API Endpoint**:
@@ -47,6 +47,8 @@ A Python & FastAPI application. It allows vehicle owners to register their vehic
    ```
 
 2. **Start the Web Application**:
+   Configure `.env` first, using `.env.example` as a reference. Keep an existing `.env` intact. Set a private random `SECRET_KEY` of at least 32 characters; generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Use the same stable secret on all deployed workers. Configure the database, public URL, and Brevo sender for account emails.
+
    ```bash
    python run.py
    ```
@@ -60,9 +62,9 @@ A Python & FastAPI application. It allows vehicle owners to register their vehic
 
 Connectra serves the generated stylesheet and icon bundle from `app/static`. After changing Tailwind classes or icons in a template, run `npm ci` and `npm run build` from `frontend/`, then commit the updated assets. For new icons chosen dynamically by Jinja, add their names to `frontend/copy-icons.cjs` before rebuilding.
 
-### Email a vehicle owner
+### Vehicle alert emails
 
-Signed-in users can use **Email owner** on another vehicle's search result when the owner has an email address on file. Connectra sends the message through Brevo and keeps the recipient address on the server.
+Sending a vehicle alert also attempts an email through Brevo when the owner has an email address on file. The recipient address stays on the server. The alert remains available in Connectra if an external notification provider fails.
 
 1. Verify a sender email in Brevo under **Settings → Senders, Domains, IPs → Senders**.
 2. Create a Brevo API key and set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in your local `.env` or your Render service's environment.
@@ -78,6 +80,7 @@ Set these environment variables in the Vercel project before deploying:
 | --- | --- |
 | `DATABASE_URL` | The PostgreSQL connection URL used by the existing deployment if you want to retain its accounts and vehicles |
 | `SECRET_KEY` | A strong secret for signing Connectra sessions |
+| `CONNECTRA_FOUNDER_EMAIL` | The verified account email permitted to review vehicle documents |
 | `APP_BASE_URL` | The public HTTPS origin for account email links |
 | `BREVO_API_KEY` | The credential used to send account and vehicle owner emails |
 | `BREVO_FROM_EMAIL` | The active sender address configured in Brevo |
@@ -122,3 +125,9 @@ After deployment, verify `/health`, sign-in, registration, recovery, and owner e
 The alert form supports one optional JPG, PNG, or WebP photo. The browser accepts up to 12 MB and resizes it before sending; direct uploads are limited to 3 MB. The server validates the decoded image, limits its dimensions, removes metadata, and stores a JPEG of at most 500 KB in the `alert_photos` database table. Startup creates this table; no external storage credentials are required. Photos are loaded separately from alert lists.
 
 The sender, vehicle owner, accepted vehicle members, and holders of that alert's valid private guest tracking link can open the photo. Photos are never served through public static URLs. Owner alert emails carry the compressed JPEG and reference its filename with a CID image inside the message, so rendering does not require a request to the deployment. Removing the alert, vehicle, or account removes the stored photo; copies already delivered in email remain in the recipient's mailbox.
+
+### Vehicle approval and request protections
+
+Adding a vehicle during signup or from My vehicles requires an RC document. Pending and rejected vehicles cannot appear in lookup results or generate stickers. The founder account opens **Founder** from the top navigation to approve or reject a request. Owners receive the decision in Connectra and on opted-in push devices; rejected requests can be resubmitted. RC and supporting documents are restricted to the owner and founder, and their stored contents are deleted after the decision.
+
+Sign-in, alert, chat, and masked-call endpoints have database-backed request limits. Browser actions reject foreign origins, account forms retain their CSRF checks, and request bodies are capped at 6 MiB before parsing (individual file limits still apply). Dynamic responses are not cached. `/health` returns 503 when the database cannot be reached. Internal error details remain server-side by default; `CONNECTRA_DEBUG=1` enables escaped local error pages and is ignored on Vercel and Render.

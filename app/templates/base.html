@@ -90,8 +90,14 @@
                 </div>
             </a>
 
+            <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="primary-navigation" hidden>
+                <svg class="mobile-nav-open-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                <svg class="mobile-nav-close-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                <span>Menu</span>
+            </button>
+
             <!-- Right Navigation -->
-            <nav aria-label="Main navigation" class="app-nav {{ 'app-nav-auth' if current_user else '' }}">
+            <nav id="primary-navigation" aria-label="Main navigation" class="app-nav {{ 'app-nav-auth' if current_user else '' }}">
                 <a href="/search" class="app-nav-link" {% if path in ["/", "/search"] %}aria-current="page"{% endif %}>
                     Search
                 </a>
@@ -126,6 +132,41 @@
             </nav>
         </div>
     </header>
+    <script>
+    (() => {
+        const header = document.querySelector('.site-header');
+        const toggle = document.getElementById('mobile-nav-toggle');
+        const navigation = document.getElementById('primary-navigation');
+        const mobile = window.matchMedia('(max-width: 767px)');
+        const setOpen = open => {
+            navigation.classList.toggle('is-open', open);
+            toggle.setAttribute('aria-expanded', String(open));
+            toggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+        };
+        header.dataset.mobileMenu = 'ready';
+        toggle.hidden = false;
+        toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+        document.addEventListener('click', event => {
+            if (mobile.matches && !header.contains(event.target)) setOpen(false);
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && mobile.matches && toggle.getAttribute('aria-expanded') === 'true') {
+                setOpen(false);
+                toggle.focus();
+            }
+        });
+        header.addEventListener('focusout', () => {
+            queueMicrotask(() => {
+                if (mobile.matches && !header.contains(document.activeElement)) setOpen(false);
+            });
+        });
+        navigation.addEventListener('click', event => {
+            if (event.target.closest('a') && mobile.matches) setOpen(false);
+        });
+        mobile.addEventListener('change', () => setOpen(false));
+        window.addEventListener('pageshow', () => setOpen(false));
+    })();
+    </script>
 
     <!-- Alert / Toast Messages -->
     {% if error %}

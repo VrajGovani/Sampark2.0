@@ -129,5 +129,28 @@
         showSection();
     })();
 </script>
-<script>document.querySelectorAll('.account-card form:not([action="/account/export"]):not([action="/account/email"])').forEach(form => form.addEventListener('submit', () => {if (window.ConnectraSending?.handles(form)) return; const button = form.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Please wait…';}));</script>
+<script>
+(() => {
+    const pending = new Map();
+    document.querySelectorAll('.account-card form:not([action="/account/export"]):not([action="/account/email"])').forEach(form => {
+        form.addEventListener('submit', event => {
+            if (event.defaultPrevented || window.ConnectraSending?.handles(form)) return;
+            const button = form.querySelector('button[type="submit"]');
+            if (!button || pending.has(button)) return;
+            pending.set(button, {disabled: button.disabled, html: button.innerHTML});
+            button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
+            button.textContent = 'Please wait…';
+        });
+    });
+    window.addEventListener('pageshow', () => {
+        pending.forEach((saved, button) => {
+            button.disabled = saved.disabled;
+            button.innerHTML = saved.html;
+            button.removeAttribute('aria-busy');
+        });
+        pending.clear();
+    });
+})();
+</script>
 {% endblock %}
