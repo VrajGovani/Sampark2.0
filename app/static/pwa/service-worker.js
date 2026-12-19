@@ -1,4 +1,4 @@
-const CACHE = 'connectra-public-v1';
+const CACHE = 'connectra-public-v2';
 const OFFLINE = '/static/pwa/offline.html';
 const PUBLIC_FILES = [OFFLINE, '/static/pwa/icon-192.png', '/static/pwa/icon-512.png', '/static/pwa/icon-maskable.png'];
 self.addEventListener('install', event => {

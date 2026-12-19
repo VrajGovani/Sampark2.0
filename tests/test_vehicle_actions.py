@@ -207,6 +207,10 @@ class VehicleActionTests(unittest.TestCase):
         self.assertEqual(self.client.get('/qr/GJ06FL3472').status_code, 404)
         self.assertEqual(self.client.get('/founder').status_code, 403)
         with patch.dict('os.environ', {'CONNECTRA_FOUNDER_EMAIL': 'owner@example.com'}):
+            for path in ['/search', '/dashboard', '/account', '/messages', '/founder']:
+                rendered = self.client.get(path)
+                self.assertEqual(rendered.status_code, 200, path)
+                self.assertEqual(rendered.text.count('class="app-nav-link app-founder-link"'), 1, path)
             founder_page = self.client.get('/founder')
             self.assertIn('GJ06FL3472', founder_page.text)
             self.assertEqual(self.client.get(f'/vehicle-verification/{vehicle_id}/document/rc').status_code, 200)

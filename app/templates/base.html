@@ -25,6 +25,7 @@
         .app-nav-link { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem .75rem; border-radius: .75rem; color: #475569; font-size: .875rem; font-weight: 650; white-space: nowrap; }
         .app-nav-link:hover { background: #f1f5f9; color: #3730a3; }
         .app-nav-link[aria-current="page"] { background: #e0e7ff; color: #3730a3; }
+        .app-nav-link.app-founder-link { border: 1px solid #c7d2fe; color: #3730a3; background: #eef2ff; }
         .app-shell :is(a, button, input, textarea, select, summary):focus-visible {
             outline: 2px solid var(--app-focus);
             outline-offset: 3px;
@@ -68,6 +69,7 @@
         }
     </style>
     {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="/static/css/theme.css">
 </head>
 <body class="app-shell {{ 'home-view' if request.url.path in ['/', '/search'] and not request.query_params.get('q') else '' }} text-slate-800 min-h-screen flex flex-col font-sans antialiased">
     {% set path = request.url.path %}
@@ -106,6 +108,9 @@
                         <span><span class="hidden min-[380px]:inline">My </span>vehicles</span>
                     </a>
                     <a href="/account" class="app-nav-link" {% if path == "/account" %}aria-current="page"{% endif %}>Account</a>
+                    {% if is_founder | default(false) %}
+                    <a href="/founder" class="app-nav-link app-founder-link" {% if path == "/founder" %}aria-current="page"{% endif %} aria-label="Founder dashboard">Founder</a>
+                    {% endif %}
                     <a href="/logout" class="app-nav-link min-w-11">
                         <i data-lucide="log-out" class="h-4 w-4 sm:hidden" aria-hidden="true"></i><span class="sr-only sm:not-sr-only">Logout</span>
                     </a>

@@ -1,0 +1,183 @@
+:root {
+    --app-surface: #f0f3fa;
+    --app-border: #d7dff0;
+    --app-ink: #17233c;
+    --theme-navy: #18243e;
+    --theme-lime: #d9ff88;
+    --theme-lime-hover: #c8f570;
+    --theme-lime-ink: #223610;
+    --theme-shadow: 0 12px 32px -26px #19234c60;
+}
+
+body.app-shell {
+    background: radial-gradient(ellipse at 5% 15%, #e0e6ff 0, transparent 36rem),
+                radial-gradient(ellipse at 95% 75%, #e4efdf 0, transparent 35rem),
+                var(--app-surface);
+}
+
+.app-shell .site-header {
+    position: relative;
+    background: #f8faff;
+    border-bottom: 1px solid var(--app-border);
+    box-shadow: 0 3px 18px #16203b0a;
+}
+
+.app-shell .site-header::after {
+    content: "";
+    position: absolute;
+    height: 2px;
+    inset: auto 0 0;
+    background: linear-gradient(90deg, #a5b4fc, transparent 50%, var(--theme-lime));
+}
+
+.app-shell .site-header > div { min-height: 76px; }
+.app-shell .site-header [aria-label="Connectra home"] .text-slate-900 { color: var(--app-ink); }
+.app-shell .site-header [aria-label="Connectra home"] .text-indigo-600 { color: #4f46e5; }
+
+.app-shell .site-header [aria-label="Connectra home"] > div:first-child {
+    background: var(--theme-lime);
+    color: var(--theme-lime-ink);
+    box-shadow: 0 0 20px #d9ff8818;
+}
+
+.app-shell .site-header .app-nav {
+    gap: .4rem;
+    padding: .3rem;
+    border-radius: 16px;
+    background: #eef2fa;
+    border: 1px solid #dce3f0;
+}
+
+.app-shell .site-header .app-nav-link { color: #334155; }
+.app-shell .site-header .app-nav-link:hover { background: #e1e7f7; color: #312e81; }
+.app-shell .site-header .app-nav-link[aria-current="page"] {
+    background: #e0e7ff;
+    color: #3730a3;
+    box-shadow: inset 0 0 0 1px #c7d2fe;
+}
+
+.app-shell .site-header .app-nav > a[href="/register"] {
+    background: var(--theme-lime);
+    color: var(--theme-lime-ink);
+    border-radius: 11px;
+}
+
+.app-shell .site-footer {
+    background: #151f36;
+    border-color: #35405d;
+    color: #cbd5e1;
+    margin-top: 2rem;
+    padding-block: 1.3rem;
+}
+
+.app-shell .site-footer .font-bold { color: #f8fafc; }
+.app-shell .site-footer [data-install-connectra] {
+    background: #26334f;
+    color: #eef2ff;
+    border-color: #526184;
+}
+
+/* Shared content surfaces keep the same radius, border and depth as home. */
+.app-shell main :is(.account-card, .garage-vehicle, .theme-card),
+.app-shell main :is(article, section, li).bg-white,
+.app-shell main div.bg-white.rounded-3xl {
+    border-color: var(--app-border);
+    border-radius: 24px;
+    box-shadow: var(--theme-shadow);
+}
+
+.app-shell main :is(.theme-panel, .account-device-panel) {
+    border-color: #d0e2d7;
+    background: #eaf3ee;
+    border-radius: 16px;
+}
+
+.app-shell .garage-banner,
+.app-shell .theme-page-header,
+.app-shell .conversation-header {
+    background: linear-gradient(140deg, var(--theme-navy), #292b57);
+    border: 1px solid #3a436b;
+    border-radius: 24px;
+    color: #fff;
+    box-shadow: 0 18px 40px -28px #19234c70;
+}
+
+.app-shell .theme-page-header { padding: clamp(1.25rem, 3vw, 2rem); }
+.app-shell .theme-page-header :is(h1, h2) { color: #f8fafc; }
+.app-shell .theme-page-header p { color: #cbd5e1; }
+.app-shell .theme-page-header > a { color: #d9ff88; }
+.app-shell .theme-page-header > a.bg-white { color: #3730a3; }
+.app-shell .conversation-header { border-radius: 0; box-shadow: none; }
+.app-shell .conversation-header h1 { color: #f8fafc; }
+.app-shell .conversation-header p { color: #cbd5e1; }
+.app-shell .garage-alerts {
+    background: linear-gradient(140deg, #26334f, #333557);
+    border-left: 4px solid #f5c16c;
+    box-shadow: var(--theme-shadow);
+}
+
+/* Primary actions use the home search button's lime treatment. */
+.app-shell :is(button, a).bg-indigo-600,
+.app-shell :is(button, a).bg-indigo-700,
+.app-shell .account-button:not(.account-outline):not(.account-danger) {
+    background: var(--theme-lime);
+    color: var(--theme-lime-ink);
+    border: 1px solid #c4e986;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px #2336100a;
+}
+
+.app-shell :is(button, a).bg-indigo-600:hover,
+.app-shell :is(button, a).bg-indigo-700:hover,
+.app-shell .account-button:not(.account-outline):not(.account-danger):hover {
+    background: var(--theme-lime-hover);
+}
+
+.app-shell .account-nav { padding: .2rem; }
+.app-shell .account-nav svg { flex: none; }
+.app-shell .account-nav [aria-current="true"] {
+    background: #e0e7ff;
+    color: #3730a3;
+    box-shadow: inset 0 0 0 1px #c7d2fe;
+}
+
+.app-shell .account-outline { background: #eef0ff; border-color: #d8dcf8; }
+.app-shell main :is(input, textarea, select):not([type="hidden"], [type="file"], [type="checkbox"], [type="radio"]) {
+    border-color: #b6c2d7;
+}
+
+.app-shell main :is(input, textarea, select):disabled { background: #edf0f6; }
+.app-shell #chat-history { background: #eef2f8; }
+.app-shell #chat-history .bg-indigo-600 { background: #28365a; color: #fff; }
+.app-shell .alert-dialog { box-shadow: 0 24px 70px #11182735; }
+.app-shell #globalLiveAlertModal > div { border-width: 1px; border-radius: 24px; }
+
+.theme-verification .intro { background: linear-gradient(140deg, var(--theme-navy), #292b57); }
+.theme-verification .shell { border-color: var(--app-border); box-shadow: var(--theme-shadow); }
+.theme-verification .button,
+.sticker-screen .button-primary {
+    background: var(--theme-lime);
+    border-color: #c4e986;
+    color: var(--theme-lime-ink);
+}
+.theme-verification .button:hover,
+.sticker-screen .button-primary:hover { background: var(--theme-lime-hover); }
+.theme-verification .current .step { background: var(--theme-lime); border-color: #c4e986; }
+.sticker-screen .sticker { border-color: #233353; border-top-color: #c4e986; }
+
+@media print {
+    body.app-shell.sticker-screen { background: white; }
+}
+
+@media (max-width: 639px) {
+    .app-shell .site-header > div { min-height: 72px; }
+    .app-shell .site-header .app-nav:not(.app-nav-auth) > a:first-child { display: none; }
+    .app-shell .site-footer > div { gap: .75rem; }
+    .app-shell .site-header .app-nav-auth {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+        gap: .2rem;
+    }
+    .app-shell .site-header .app-nav-auth .app-nav-link { min-width: 0; padding-inline: .25rem; }
+}

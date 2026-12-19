@@ -3,29 +3,13 @@
 {% block title %}Search Vehicle Owner - Connectra{% endblock %}
 {% block extra_head %}
 <style>
-    body.home-view{background:radial-gradient(ellipse at 5% 15%,#e0e6ff 0,transparent 36rem),radial-gradient(ellipse at 95% 75%,#e4efdf 0,transparent 35rem),#f0f3fa}
-    .home-view .site-header{position:relative;background:#f8faff;border-bottom:1px solid #d7dff0;box-shadow:0 3px 18px #16203b0a}
-    .home-view .site-header:after{content:"";position:absolute;height:2px;left:0;bottom:0;width:100%;background:linear-gradient(90deg,#a5b4fc,transparent 50%,#d9ff88)}
-    .home-view .site-header>div{min-height:76px}
-    .home-view .site-header [aria-label="Connectra home"] .text-slate-900{color:#17233c}
-    .home-view .site-header [aria-label="Connectra home"] .text-indigo-600{color:#4f46e5}
-    .home-view .site-header [aria-label="Connectra home"]>div:first-child{background:#d9ff88;color:#213610;box-shadow:0 0 20px #d9ff8818}
-    .home-view .site-header .app-nav{gap:.4rem;padding:.3rem;border-radius:16px;background:#eef2fa;border:1px solid #dce3f0}
-    .home-view .site-header .app-nav-link{color:#334155}
-    .home-view .site-header .app-nav-link:hover{background:#e1e7f7;color:#312e81}
-    .home-view .site-header .app-nav-link[aria-current="page"]{background:#e0e7ff;color:#3730a3;box-shadow:inset 0 0 0 1px #c7d2fe}
-    .home-view .site-header .app-nav>a[href="/register"]{background:#d9ff88;color:#213610;border-radius:11px}
-    .home-view .site-header a:focus-visible{outline-color:#4f46e5}
-    .home-view .site-footer{background:#151f36;border-color:#35405d;color:#cbd5e1;margin-top:2rem;padding-top:1.3rem;padding-bottom:1.3rem}
-    .home-view .site-footer>a,.home-view .site-footer .font-bold{color:#f8fafc}
-    .home-view .site-footer [data-install-connectra]{background:#26334f;color:#eef2ff;border-color:#526184}
     .home-sticker{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1.2rem;margin-top:1.1rem;padding:1.35rem 1.5rem;border:1px solid #c8d3ed;border-radius:20px;background:linear-gradient(105deg,#e2e8ff,#f3f6ff 60%,#e4efdd);box-shadow:0 12px 32px -28px #22304d70}
     .home-sticker-icon{display:grid;place-items:center;width:70px;height:70px;flex:none;border:1px solid #d1d9eb;border-radius:18px;background:#fff;box-shadow:5px 5px 0 #cdd7f0;color:#25375d}
     .home-sticker h2{color:#16223a;font-size:1.2rem;font-weight:800;letter-spacing:-.025em;line-height:1.35}
     .home-sticker p{max-width:36rem;margin-top:.35rem;color:#475569;font-size:.8rem;line-height:1.6}
     .home-sticker a{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;min-height:44px;padding:.7rem 1rem;border-radius:12px;background:#233353;color:#fff;font-size:.8rem;font-weight:750;white-space:nowrap}
     .home-sticker a:hover{background:#35476b}
-    @media(max-width:639px){.home-view .site-header>div{min-height:72px}.home-view .site-header .app-nav:not(.app-nav-auth)>a:first-child{display:none}.home-sticker{grid-template-columns:auto minmax(0,1fr);padding:1rem;gap:1rem}.home-sticker-icon{width:52px;height:60px;border-radius:12px}.home-sticker h2{font-size:1rem}.home-sticker a{grid-column:1/-1;white-space:normal}.home-view .site-footer>div{gap:.75rem}}
+    @media(max-width:639px){.home-sticker{grid-template-columns:auto minmax(0,1fr);padding:1rem;gap:1rem}.home-sticker-icon{width:52px;height:60px;border-radius:12px}.home-sticker h2{font-size:1rem}.home-sticker a{grid-column:1/-1;white-space:normal}}
     .home-landing .lookup-hero{position:relative;isolation:isolate;background:transparent;color:#14213b;padding:clamp(.5rem,2vw,1.5rem) 0;gap:clamp(1.5rem,4vw,3rem);border-radius:0}
     .home-eyebrow{display:inline-flex;align-items:center;gap:.5rem;color:#4338ca;font-size:.7rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
     .home-eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:#4f46e5;box-shadow:0 0 0 5px #e0e7ff;margin:0 .35rem}

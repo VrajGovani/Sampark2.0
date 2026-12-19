@@ -18,7 +18,7 @@ from ..account_security import allow_attempt, check_form, public_base_url, token
 from ..email_service import send_account_link_email
 from .account import page as protected_page
 from ..models import VehicleVerification, VehicleReviewDecision
-from ..vehicle_verification import founder_access, required_proofs
+from ..vehicle_verification import required_proofs
 
 router = APIRouter()
 
@@ -76,7 +76,6 @@ def dashboard_view(
             "active_alerts": active_alerts,
             "photo_alert_ids": {row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a in active_alerts]))},
             "pending_shares": pending_shares,
-            "founder": founder_access(current_user),
             "error": error,
             "success": success
         }
