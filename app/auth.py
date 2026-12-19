@@ -22,7 +22,7 @@ def session_secret():
         }:
             raise RuntimeError("Set SECRET_KEY to a private random value of at least 32 characters.")
         return configured
-    if os.getenv("VERCEL") == "1" or os.getenv("RENDER") == "true":
+    if os.getenv("VERCEL") == "1":
         raise RuntimeError("Set SECRET_KEY before starting the hosted application.")
     # Development without an .env must never use a publicly known signing key.
     return secrets.token_urlsafe(48)

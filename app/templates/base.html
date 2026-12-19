@@ -69,7 +69,7 @@
         }
     </style>
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="/static/css/theme.css?v=mobile-nav-2">
 </head>
 <body class="app-shell {{ 'home-view' if request.url.path in ['/', '/search'] and not request.query_params.get('q') else '' }} text-slate-800 min-h-screen flex flex-col font-sans antialiased">
     {% set path = request.url.path %}
@@ -155,13 +155,12 @@
                 toggle.focus();
             }
         });
-        header.addEventListener('focusout', () => {
-            queueMicrotask(() => {
-                if (mobile.matches && !header.contains(document.activeElement)) setOpen(false);
-            });
-        });
-        navigation.addEventListener('click', event => {
-            if (event.target.closest('a') && mobile.matches) setOpen(false);
+        header.addEventListener('focusout', event => {
+            // Touch browsers can briefly focus the body before a link's click.
+            // Close only for a known focus destination outside the header.
+            if (mobile.matches && event.relatedTarget && !header.contains(event.relatedTarget)) {
+                setOpen(false);
+            }
         });
         mobile.addEventListener('change', () => setOpen(false));
         window.addEventListener('pageshow', () => setOpen(false));

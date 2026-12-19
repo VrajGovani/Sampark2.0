@@ -39,7 +39,7 @@ if DATABASE_URL:
     # Clean up any misplaced ssl=true from earlier
     DATABASE_URL = DATABASE_URL.replace("&ssl=true", "").replace("?ssl=true", "")
 
-    # Ensure sslmode=require for cloud PostgreSQL (Supabase / Render)
+    # Require TLS for cloud PostgreSQL connections.
     if "sslmode" not in DATABASE_URL and not DATABASE_URL.startswith("sqlite"):
         sep = "&" if "?" in DATABASE_URL else "?"
         DATABASE_URL = f"{DATABASE_URL}{sep}sslmode=require"

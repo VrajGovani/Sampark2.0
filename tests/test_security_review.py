@@ -57,7 +57,7 @@ class RequestBoundaryTests(unittest.TestCase):
             self.assertEqual(self.client.post('/echo', content='x' * 64).status_code, 200)
 
     def test_hosted_sessions_require_a_private_configured_secret(self):
-        for env in ({'VERCEL': '1'}, {'RENDER': 'true'}, {'SECRET_KEY': 'replace-with-a-long-random-secret'}, {'SECRET_KEY': 'short'}):
+        for env in ({'VERCEL': '1'}, {'SECRET_KEY': 'replace-with-a-long-random-secret'}, {'SECRET_KEY': 'short'}):
             with self.subTest(env=env), patch.dict(os.environ, env, clear=True), self.assertRaises(RuntimeError):
                 session_secret()
         with patch.dict(os.environ, {}, clear=True):

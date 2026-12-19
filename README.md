@@ -67,12 +67,14 @@ Connectra serves the generated stylesheet and icon bundle from `app/static`. Aft
 Sending a vehicle alert also attempts an email through Brevo when the owner has an email address on file. The recipient address stays on the server. The alert remains available in Connectra if an external notification provider fails.
 
 1. Verify a sender email in Brevo under **Settings → Senders, Domains, IPs → Senders**.
-2. Create a Brevo API key and set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in your local `.env` or your Render service's environment.
+2. Create a Brevo API key and set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in your local `.env` and Vercel environment settings.
 3. Restart or redeploy Connectra to apply the settings.
 
 ### Deploy on Vercel
 
 Import the repository as a FastAPI project. Vercel serves the application from `app/main.py`.
+
+The deployment uses PostgreSQL through `psycopg2`; use a `postgres://`, `postgresql://`, or `postgresql+psycopg2://` connection URL. SQLite and `run.py` remain available for local development. The deployment ignore files exclude local secrets, caches, test data, and developer tooling from uploads or the function bundle. UI UX Pro Max stays in the repository for design work. Build frontend changes locally before deploying the committed assets in `app/static`.
 
 Set these environment variables in the Vercel project before deploying:
 
@@ -104,7 +106,7 @@ The `push_subscriptions` table is created by the existing startup initialization
 
 ### Scan a plate from a photo
 
-Select **Scan number plate** on search to take a photo on a supported mobile device or upload a photo. Connectra uses [Tesseract.js](https://github.com/naptha/tesseract.js) (Apache-2.0) in the browser. The pinned engine, worker, and language data download on the first scan; photos are processed locally and are not uploaded to Connectra. Review or edit the detected Indian plate, then select **Use this number** and search. Clear, close-up photos work best; blur, glare, unusual fonts, and angled plates can cause errors. Manual entry remains available.
+Select **Scan number plate** on search to take a photo on a supported mobile device or upload a photo. Connectra uses PaddleOCR.js with the PP-OCRv6 tiny models in the browser. Model files are served from `app/static/ocr`; photos are processed locally and are not uploaded to Connectra. Review or edit the detected Indian plate, then select **Use this number** to search. Clear, close-up photos work best; blur, glare, unusual fonts, and angled plates can cause errors. Manual entry remains available. Model source and license details are in `app/static/ocr/README.md`.
 
 ### Account controls
 
@@ -130,4 +132,4 @@ The sender, vehicle owner, accepted vehicle members, and holders of that alert's
 
 Adding a vehicle during signup or from My vehicles requires an RC document. Pending and rejected vehicles cannot appear in lookup results or generate stickers. The founder account opens **Founder** from the top navigation to approve or reject a request. Owners receive the decision in Connectra and on opted-in push devices; rejected requests can be resubmitted. RC and supporting documents are restricted to the owner and founder, and their stored contents are deleted after the decision.
 
-Sign-in, alert, chat, and masked-call endpoints have database-backed request limits. Browser actions reject foreign origins, account forms retain their CSRF checks, and request bodies are capped at 6 MiB before parsing (individual file limits still apply). Dynamic responses are not cached. `/health` returns 503 when the database cannot be reached. Internal error details remain server-side by default; `CONNECTRA_DEBUG=1` enables escaped local error pages and is ignored on Vercel and Render.
+Sign-in, alert, chat, and masked-call endpoints have database-backed request limits. Browser actions reject foreign origins, account forms retain their CSRF checks, and request bodies are capped at 6 MiB before parsing (individual file limits still apply). Dynamic responses are not cached. `/health` returns 503 when the database cannot be reached. Internal error details remain server-side by default; `CONNECTRA_DEBUG=1` enables escaped local error pages and is ignored on Vercel.

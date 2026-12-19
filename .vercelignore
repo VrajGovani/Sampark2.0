@@ -3,3 +3,13 @@
 .venv/
 *.db
 *.sqlite3
+.agents/
+.github/
+.vscode/
+**/__pycache__/
+**/*.pyc
+frontend/node_modules/
+tests/
+scripts/
+numberplate.jpeg
+test_db_connection.py

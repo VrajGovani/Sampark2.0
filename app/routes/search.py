@@ -89,13 +89,6 @@ def lookup_page(request, context):
                         secure=request.url.scheme == "https", samesite="lax", max_age=365 * 86400)
     return response
 
-def format_whatsapp_phone(phone: str) -> str:
-    """Format phone number for wa.me link: only digits, defaults to 91 for 10 digit numbers."""
-    digits = re.sub(r"\D", "", phone or "")
-    if len(digits) == 10:
-        return "91" + digits
-    return digits
-
 def mask_phone_number(phone: str) -> str:
     """
     Heavily masks the phone number with asterisks for maximum on-screen privacy.
@@ -129,10 +122,8 @@ def home_search(
             Vehicle.is_active == True
         ).first()
 
-        clean_wa_phone = ""
         masked_phone = ""
         if vehicle:
-            clean_wa_phone = format_whatsapp_phone(vehicle.contact_phone)
             masked_phone = mask_phone_number(vehicle.contact_phone)
 
             # Log search event if someone else searches the vehicle
@@ -155,7 +146,6 @@ def home_search(
                 "searched": not invalid_plate,
                 "vehicle": vehicle,
                 "masked_phone": masked_phone,
-                "clean_wa_phone": clean_wa_phone,
                 "error": PLATE_HELP if invalid_plate else error,
                 "success": success
             }
@@ -170,7 +160,6 @@ def home_search(
             "searched": False,
             "vehicle": None,
             "masked_phone": "",
-            "clean_wa_phone": "",
             "error": error,
             "success": success
         }
@@ -208,8 +197,6 @@ def api_search(
     ).first()
 
     if not vehicle:
-        if not valid_vehicle_number(q):
-            return responses.JSONResponse(status_code=400, content={"error": PLATE_HELP})
         return {
             "found": False,
             "query": q,
@@ -354,43 +341,6 @@ def dispatch_owner_email(db: Session, sender_id: int, vehicle: Vehicle, message:
                                     reason=reason, sender_phone=sender_phone,
                                     photo_data=photo_data,
                                     dashboard_url=dashboard_url, owner_name=vehicle.owner.name)
-
-
-@router.post("/search/email-owner")
-def email_owner(
-    request: Request,
-    vehicle_number: str = Form(...),
-    message: str = Form(...),
-    db: Session = Depends(get_db),
-):
-    plate = clean_vehicle_number(vehicle_number)
-    current_user = get_current_user(request, db)
-    if not current_user:
-        query = urllib.parse.urlencode({"next": f"/search?q={plate}", "error": "Sign in to email the owner."})
-        return responses.RedirectResponse(f"/login?{query}", status_code=303)
-
-    vehicle = db.query(Vehicle).filter(
-        Vehicle.vehicle_number == plate, Vehicle.is_active.is_(True)
-    ).first()
-    message = message.strip()
-    feedback = "error"
-    if not vehicle or vehicle.user_id == current_user.id or not vehicle.owner or not vehicle.owner.email:
-        text = "Email contact is unavailable for this vehicle."
-    elif not 1 <= len(message) <= 500:
-        text = "Enter a message of 1 to 500 characters."
-    else:
-        email_status = dispatch_owner_email(db, current_user.id, vehicle, message, request)
-        if email_status == "submitted":
-            feedback, text = "success", "Your message was submitted for email delivery."
-        elif email_status == "rate_limited":
-            text = "Please wait a minute before sending another email."
-        elif email_status in {"unavailable", "ip_blocked", "provider_authorization"}:
-            text = "Owner email is temporarily unavailable."
-        else:
-            text = "We couldn't send your email. Please try again later."
-
-    query = urllib.parse.urlencode({"q": plate, feedback: text})
-    return responses.RedirectResponse(f"/search?{query}", status_code=303)
 
 
 # Masked Urgent Alert Endpoint (100% Free Notification Bridge)

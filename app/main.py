@@ -51,7 +51,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     import sys
     tb = traceback.format_exc()
     print("GLOBAL UNHANDLED EXCEPTION:\n", tb, file=sys.stderr)
-    if os.getenv("CONNECTRA_DEBUG") != "1" or os.getenv("VERCEL") == "1" or os.getenv("RENDER") == "true":
+    if os.getenv("CONNECTRA_DEBUG") != "1" or os.getenv("VERCEL") == "1":
         return JSONResponse(status_code=500, content={"detail": "Internal server error."})
     from fastapi.responses import HTMLResponse
     return HTMLResponse(

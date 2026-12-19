@@ -26,8 +26,10 @@ class AccountURLTests(unittest.TestCase):
     def test_vercel_preview_uses_its_own_database_origin(self):
         self.assertEqual(self.resolve({"VERCEL": "1", "VERCEL_ENV": "preview", "VERCEL_PROJECT_PRODUCTION_URL": "connectra-seven.vercel.app", "VERCEL_URL": "preview.vercel.app"}), "https://preview.vercel.app")
 
-    def test_render_uses_platform_origin(self):
-        self.assertEqual(self.resolve({"RENDER": "true", "RENDER_EXTERNAL_URL": "https://sampark.onrender.com"}), "https://sampark.onrender.com")
+    def test_vercel_requires_a_configured_or_platform_public_origin(self):
+        for host in ("localhost", "spoofed.invalid"):
+            with self.subTest(host=host), self.assertRaises(HTTPException):
+                self.resolve({"VERCEL": "1"}, host=host)
 
     def test_missing_or_unsafe_configuration_rejected(self):
         for config in ({}, {"APP_BASE_URL": "http://example.com"}, {"APP_BASE_URL": "https://example.com/register"}, {"VERCEL": "1", "APP_BASE_URL": "http://localhost:8000"}):

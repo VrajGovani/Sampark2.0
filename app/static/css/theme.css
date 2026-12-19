@@ -28,6 +28,7 @@ body.app-shell {
     height: 2px;
     inset: auto 0 0;
     background: linear-gradient(90deg, #a5b4fc, transparent 50%, var(--theme-lime));
+    pointer-events: none;
 }
 
 .app-shell .site-header > div { min-height: 76px; }
@@ -228,6 +229,7 @@ body.app-shell {
         gap: 6px;
         background: #f8faff;
         border-radius: 16px;
+        border: 1px solid #c4cfe3;
         box-shadow: 0 16px 40px #17233c26;
     }
     .app-shell .site-header[data-mobile-menu] .app-nav.is-open { display: grid; }
@@ -238,7 +240,26 @@ body.app-shell {
         gap: 8px;
         padding: 10px 12px;
         font-size: 14px;
-        min-height: 44px;
+        min-height: 48px;
+        border: 1px solid #d7dff0;
+        border-radius: 11px;
+        background: #fff;
+        touch-action: manipulation;
+    }
+    .app-shell .site-header[data-mobile-menu] .app-nav > a:hover,
+    .app-shell .site-header[data-mobile-menu] .app-nav > a[aria-current="page"] {
+        background: #e9eeff;
+        border-color: #b7c5e6;
+        color: #312e81;
+    }
+    .app-shell .site-header[data-mobile-menu] .app-nav > a[href="/register"] {
+        background: var(--theme-lime);
+        border-color: #b8d888;
+        color: var(--theme-lime-ink);
+    }
+    .app-shell .site-header[data-mobile-menu] .app-nav > a.app-founder-link {
+        background: #eef2ff;
+        border-color: #c7d2fe;
     }
     .app-shell .site-header[data-mobile-menu] .app-nav :is(a[href="/dashboard"], a[href="/alerts"]) span.hidden {
         display: inline;
