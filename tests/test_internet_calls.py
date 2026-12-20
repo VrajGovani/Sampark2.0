@@ -1,5 +1,6 @@
 import unittest
 import json
+from unittest.mock import patch
 from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 import test_account as fixtures
@@ -121,3 +122,8 @@ class InternetCallTests(unittest.TestCase):
         with self.case.sessions() as db:previous=db.get(InternetCall,call).owner_seen
         for _ in range(3):self.owner.get('/api/calls/current',params={'active':call})
         with self.case.sessions() as db:self.assertEqual(db.get(InternetCall,call).owner_seen,previous)
+
+    def test_push_queue_failure_does_not_break_the_call(self):
+        with patch('app.routes.calls.queue_notification',side_effect=RuntimeError('offline')):
+            call=self.start()
+        self.assertEqual(self.owner.get('/api/calls/current').json()['call']['id'],call)

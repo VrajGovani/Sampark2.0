@@ -86,9 +86,11 @@
                 </div>
                 <div class="account-device-panel"><h3 class="text-sm font-bold text-slate-900">Notifications</h3>
                     <p id="notification-status" role="status" class="mt-2 text-sm leading-6 text-slate-600">Checking notification support…</p>
-                    <p class="account-help">Notifications use brief descriptions without message text. You can disable them on this device at any time.</p>
+                    <p class="account-help">Allow notifications to receive incoming call alerts when Connectra is closed or your screen is locked. Keep notification sound enabled in your phone settings. On iPhone, install Connectra to the Home Screen and enable notifications from the installed app.</p>
                     <button id="enable-notifications" type="button" class="account-button" disabled>Enable notifications</button>
                     <button id="disable-notifications" type="button" class="account-button account-outline" hidden>Disable notifications on this device</button>
+                    <button id="test-call-ringtone" type="button" class="account-button account-outline">Test call ringtone</button>
+                    <p id="call-ringtone-status" role="status" class="account-help">While Connectra is open, incoming calls use a repeating ringtone. Background alerts use your device’s notification sound and follow Silent / Do Not Disturb settings.</p>
                 </div>
                 </div>
             </section>

@@ -1,9 +1,10 @@
 import os
 import uuid
 import json
-from datetime import datetime, timedelta
+import logging
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, case
@@ -13,9 +14,11 @@ from ..account_security import allow_attempt
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import InternetCall, InternetCallCandidate, User, Vehicle
+from ..push_service import queue_notification
 
 router = APIRouter(prefix='/api/calls')
 ACTIVE = ('ringing', 'accepted')
+logger = logging.getLogger(__name__)
 
 
 def identity(request, db, mutation=False):
@@ -83,7 +86,7 @@ def config(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post('')
-def start(payload: Start, request: Request, db: Session = Depends(get_db)):
+def start(payload: Start, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = identity(request, db, True)
     if payload.offer and (not payload.offer.startswith('v=0') or 'm=audio ' not in payload.offer or 'm=video ' in payload.offer):
         raise HTTPException(400, 'Invalid audio call offer.')
@@ -102,7 +105,14 @@ def start(payload: Start, request: Request, db: Session = Depends(get_db)):
     row = InternetCall(id=uuid.uuid4().hex, vehicle_id=vehicle.id, caller_id=user.id,
                        owner_id=vehicle.user_id, offer=payload.offer or None, expires_at=datetime.utcnow()+timedelta(seconds=45))
     db.add(row); db.commit()
-    return reply(data(row, user, db))
+    response = reply(data(row, user, db))
+    # Delivery happens after the response; push must never slow down call setup.
+    try:
+        queue_notification(background_tasks, db, db.get(User, row.owner_id), 'call',
+                           call={'id':row.id, 'expires_at':int(row.expires_at.replace(tzinfo=timezone.utc).timestamp()*1000)})
+    except Exception as error:
+        logger.warning('Call push unavailable (%s).', type(error).__name__)
+    return response
 
 
 @router.get('/current')

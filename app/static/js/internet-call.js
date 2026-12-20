@@ -4,7 +4,7 @@
     const el = key => document.getElementById('internet-call-' + key);
     let call=null, stream=null, pc=null, polling=false, actionBusy=false, negotiating=false;
     let generation=0, ownsCall=false, accepting=false, setupTimer, routeTimer, sendingRoutes=false;
-    let configPromise, nextPollAt=0, connectingAt=0;
+    let configPromise, nextPollAt=0, connectingAt=0, wakePending=false;
     const pendingCandidates=[];
     let audioContext, ringtone;
     const dismissed=new Set(), appliedCandidates=new Set(), ringingTones=new Set();
@@ -15,23 +15,43 @@
         } catch { return Promise.resolve(); }
     }
     function stopRinging() {
+        const wasRinging=Boolean(ringtone);
         clearInterval(ringtone); ringtone=null; el('sound').hidden=true;
         ringingTones.forEach(tone=>{try{tone.stop();}catch{}});ringingTones.clear();
+        if(wasRinging){
+            navigator.vibrate?.(0);
+            if(call&&navigator.serviceWorker?.getRegistration){
+                const tag='connectra-call-'+call.id;
+                navigator.serviceWorker.getRegistration().then(reg=>reg?.getNotifications({tag})).then(rows=>rows?.forEach(row=>row.close())).catch(()=>{});
+            }
+        }
+    }
+    function ringPulse() {
+        if(!audioContext||audioContext.state!=='running')return false;
+        for(const offset of [0,.65,1.3]){
+            const now=audioContext.currentTime+offset;
+            const gain=audioContext.createGain();
+            gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.24,now+.025);
+            gain.gain.setValueAtTime(.24,now+.4);gain.gain.linearRampToValueAtTime(0,now+.5);
+            gain.connect(audioContext.destination);
+            for(const frequency of [660,880]){
+                const oscillator=audioContext.createOscillator();
+                ringingTones.add(oscillator);oscillator.onended=()=>ringingTones.delete(oscillator);
+                oscillator.frequency.value=frequency;oscillator.connect(gain);oscillator.start(now);oscillator.stop(now+.52);
+            }
+        }
+        return true;
     }
     function ring() {
         if (ringtone || accepting) return;
-        if (!audioContext) soundReady();
         const tone=()=>{
-            if (!audioContext || audioContext.state!=='running') { el('sound').hidden=false; return; }
-            el('sound').hidden=true;
-            for (const offset of [0,.8]) {
-                const oscillator=audioContext.createOscillator(), gain=audioContext.createGain(), now=audioContext.currentTime+offset;
-                ringingTones.add(oscillator);oscillator.onended=()=>ringingTones.delete(oscillator);
-                oscillator.frequency.value=480; gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.12,now+.03);gain.gain.setValueAtTime(.12,now+.4);gain.gain.linearRampToValueAtTime(0,now+.5);
-                oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+.55);
-            }
+            if(!call?.incoming||call.state!=='ringing'||accepting)return;
+            el('sound').hidden=ringPulse();
+            navigator.vibrate?.([350,150,350]);
         };
-        tone(); ringtone=setInterval(tone,3000);
+        const ready=soundReady();
+        el('sound').hidden=audioContext?.state==='running';
+        void ready.then(tone);ringtone=setInterval(tone,3200);
     }
     document.addEventListener('pointerdown',()=>{if(!audioContext)soundReady();},{once:true});
     async function api(path,body) {
@@ -160,8 +180,9 @@
         }catch(error){if(token===generation)await stop(error.message);}
         finally{if(token===generation)negotiating=false;}
     }
-    async function poll() {
-        if(polling||(document.hidden&&!call))return;
+    async function poll(force=false) {
+        if(polling){if(force)wakePending=true;return;}
+        if(document.hidden&&!call&&!force)return;
         polling=true;
         const delay=call?.state==='accepted'&&ownsCall?(pc?.connectionState==='connected'?3000:300):call?(call.incoming?1500:500):4500;
         nextPollAt=Date.now()+delay;
@@ -175,7 +196,7 @@
                 if(!ownsCall){el('status').textContent='Call active in another tab. Keep that page open.';return;}
                 if(stream)void negotiate(row);
             }
-        }catch{}finally{polling=false;}
+        }catch{}finally{polling=false;if(wakePending){wakePending=false;void poll(true);}}
     }
     document.querySelectorAll('[data-internet-call]').forEach(button=>button.addEventListener('click',async()=>{
         if(call||actionBusy)return;
@@ -210,6 +231,19 @@
     el('mute').addEventListener('click',()=>{if(stream){const enabled=!stream.getAudioTracks()[0].enabled;stream.getAudioTracks().forEach(t=>t.enabled=enabled);el('mute').textContent=enabled?'Mute':'Unmute';}});
     el('sound').addEventListener('click',async()=>{await soundReady();stopRinging();if(call?.incoming&&call.state==='ringing')ring();});
     el('play').addEventListener('click',()=>el('audio').play().then(()=>el('play').hidden=true).catch(()=>{}));
+    const testRing=document.getElementById('test-call-ringtone');
+    testRing?.addEventListener('click',async()=>{
+        if(call)return;
+        testRing.disabled=true;
+        try{
+            await soundReady();
+            const status=document.getElementById('call-ringtone-status');
+            if(status)status.textContent=ringPulse()?'Playing ringtone. Adjust your device’s media volume if needed.':'Your browser blocked sound. Check the site’s sound permission and try again.';
+        }finally{setTimeout(()=>testRing.disabled=false,1900);}
+    });
+    navigator.serviceWorker?.addEventListener('message',event=>{
+        if(['connectra-incoming-call','connectra-call-update'].includes(event.data?.type))void poll(true);
+    });
     window.addEventListener('pagehide',()=>{
         const row=ownsCall?call:null;cleanup();
         if(row)fetch('/api/calls/'+row.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end'}),keepalive:true}).catch(()=>{});

@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import unittest
+import time
 from unittest.mock import Mock, patch
 
 from cryptography.hazmat.primitives import serialization
@@ -153,6 +154,32 @@ class PWATests(unittest.TestCase):
             deliver_notifications([subscription], 'alert')
         with self.case.sessions() as db:
             self.assertEqual(db.query(PushSubscription).count(), 0)
+
+    def test_incoming_call_uses_private_urgent_short_lived_push(self):
+        from app.models import Vehicle
+        self.case.seed_activity()
+        self.client.post('/api/push/subscribe', json=self.subscription())
+        with self.case.sessions() as db:
+            vehicle_id=db.query(Vehicle).filter_by(user_id=self.case.user_id).one().id
+            other_token=create_session_token(db.get(User,self.case.other_id))
+        caller=TestClient(app);self.addCleanup(caller.close)
+        caller.cookies.set('sampark_token',other_token)
+        response=caller.post('/api/calls',json={'vehicle_id':vehicle_id})
+        self.assertEqual(response.status_code,200,response.text)
+        self.sender.assert_called_once()
+        sent=self.sender.call_args.kwargs;payload=json.loads(sent['data'])
+        self.assertEqual(payload['kind'],'call')
+        self.assertEqual(payload['call_id'],response.json()['id'])
+        self.assertEqual(payload['url'],'/dashboard?call='+response.json()['id'])
+        self.assertEqual(sent['headers']['Urgency'],'high')
+        self.assertGreater(sent['ttl'],0);self.assertLessEqual(sent['ttl'],45)
+        for private in ('9876543210','owner@example.com','9123456780','other@example.com','DL01AB1234','MH12AB1234'):
+            self.assertNotIn(private,sent['data'])
+
+    def test_expired_call_push_is_not_delivered(self):
+        subscription={'endpoint':'https://fcm.googleapis.com/test','keys':{}}
+        deliver_notifications([subscription],'call',call={'id':'a'*32,'expires_at':int(time.time()*1000)-1000})
+        self.sender.assert_not_called()
 
     def test_real_push_encryption_and_signing_with_mocked_transport(self):
         from pywebpush import webpush

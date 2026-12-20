@@ -65,9 +65,9 @@
             if (subscription && optedIn() && Notification.permission === 'granted') {
                 await post('/api/push/subscribe', subscription.toJSON());
                 markSynced(true);
-                setStatus('Notifications are enabled on this device for new messages and vehicle alerts.');
+                setStatus('Notifications are enabled on this device for incoming calls, messages and vehicle alerts.');
                 if (disable) disable.hidden = false;
-            } else setStatus(Notification.permission === 'denied' ? 'Notifications are blocked in this browser. Change the site permission in your browser settings to enable them.' : 'Enable notifications to hear about new messages and vehicle alerts, even when Connectra is not open.');
+            } else setStatus(Notification.permission === 'denied' ? 'Notifications are blocked in this browser. Change the site permission in your browser settings to enable them.' : 'Enable notifications for incoming calls, messages and vehicle alerts, even when Connectra is not open.');
             if (enable) { enable.disabled = Notification.permission === 'denied'; enable.hidden = Boolean(subscription && optedIn()); }
         } catch { setStatus('Could not connect to notifications. Reload this page to try again.'); }
     }
@@ -82,7 +82,7 @@
             subscription = await ready.pushManager.getSubscription() || await ready.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:keyBytes(config.public_key)});
             await post('/api/push/subscribe', subscription.toJSON());
             remember(true); markSynced(true); enable.hidden = true; disable.hidden = false;
-            setStatus('Notifications are enabled on this device for new messages and vehicle alerts.');
+            setStatus('Notifications are enabled on this device for incoming calls, messages and vehicle alerts.');
         } catch { setStatus('Could not enable notifications. On iPhone or iPad, install Connectra to the Home Screen first. Otherwise check your connection and try again.'); }
         finally { enable.disabled = false; }
     });
