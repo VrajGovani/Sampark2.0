@@ -71,7 +71,7 @@ class InternetCallTests(unittest.TestCase):
     def test_other_tabs_do_not_keep_an_accepted_call_alive(self):
         call=self.start()
         self.owner.post('/api/calls/'+call,json={'action':'accept'})
-        old=datetime.utcnow()-timedelta(seconds=5)
+        old=datetime.utcnow()-timedelta(seconds=10)
         with self.case.sessions() as db:
             db.get(InternetCall,call).owner_seen=old;db.commit()
         self.owner.get('/api/calls/current')
@@ -91,3 +91,33 @@ class InternetCallTests(unittest.TestCase):
         self.assertEqual(self.owner.post(path,json={'action':'candidate','candidate':'[]'}).status_code,400)
         self.caller.post(path,json={'action':'end'})
         with self.case.sessions() as db:self.assertEqual(db.query(InternetCallCandidate).count(),0)
+
+    def test_prepared_offer_is_withheld_until_acceptance(self):
+        sdp='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'
+        response=self.caller.post('/api/calls',json={'vehicle_id':self.vehicle,'offer':sdp})
+        self.assertEqual(response.status_code,200,response.text)
+        call=response.json()['id'];path='/api/calls/'+call
+        self.assertIsNone(response.json()['offer'])
+        self.assertIsNone(self.owner.get('/api/calls/current').json()['call']['offer'])
+        self.assertEqual(self.owner.post(path,json={'action':'accept'}).json()['offer'],sdp)
+        self.assertEqual(self.caller.post(path,json={'action':'offer','sdp':sdp}).status_code,409)
+
+    def test_batched_routes_validate_every_entry_and_stay_private(self):
+        call=self.start();path='/api/calls/'+call
+        candidate=json.dumps({'candidate':'candidate:1 1 UDP 1 192.0.2.1 1234 typ host','sdpMid':'0','sdpMLineIndex':0})
+        self.assertEqual(self.caller.post(path,json={'action':'candidates','candidates':[candidate]}).status_code,409)
+        self.owner.post(path,json={'action':'accept'})
+        self.assertEqual(self.caller.post(path,json={'action':'candidates','candidates':[candidate,'{}']}).status_code,400)
+        with self.case.sessions() as db:self.assertEqual(db.query(InternetCallCandidate).count(),0)
+        self.assertEqual(self.caller.post(path,json={'action':'candidates','candidates':[candidate]*17}).status_code,422)
+        self.assertEqual(self.caller.post(path,json={'action':'candidates','candidates':[candidate]*2}).status_code,200)
+        self.assertEqual(len(self.owner.get('/api/calls/current').json()['call']['candidates']),2)
+        self.assertEqual(self.caller.get('/api/calls/current').json()['call']['candidates'],[])
+        self.assertEqual(self.owner.post(path,json={'action':'candidates','candidates':['x'*4097]}).status_code,400)
+
+    def test_invalid_prepared_offer_and_throttled_heartbeat(self):
+        self.assertEqual(self.caller.post('/api/calls',json={'vehicle_id':self.vehicle,'offer':'v=0\r\nm=video 9 RTP/AVP 96'}).status_code,400)
+        call=self.start();self.owner.post('/api/calls/'+call,json={'action':'accept'})
+        with self.case.sessions() as db:previous=db.get(InternetCall,call).owner_seen
+        for _ in range(3):self.owner.get('/api/calls/current',params={'active':call})
+        with self.case.sessions() as db:self.assertEqual(db.get(InternetCall,call).owner_seen,previous)

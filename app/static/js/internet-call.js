@@ -3,7 +3,9 @@
     if (!panel) return;
     const el = key => document.getElementById('internet-call-' + key);
     let call=null, stream=null, pc=null, polling=false, actionBusy=false, negotiating=false;
-    let generation=0, ownsCall=false, accepting=false, setupTimer, signalQueue=Promise.resolve();
+    let generation=0, ownsCall=false, accepting=false, setupTimer, routeTimer, sendingRoutes=false;
+    let configPromise, nextPollAt=0, connectingAt=0;
+    const pendingCandidates=[];
     let audioContext, ringtone;
     const dismissed=new Set(), appliedCandidates=new Set(), ringingTones=new Set();
     function soundReady() {
@@ -39,12 +41,15 @@
         if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Call unavailable.');
         return data;
     }
+    function configuration() {
+        return configPromise ||= api('/config').catch(error=>{configPromise=null;throw error;});
+    }
     function cleanup() {
-        generation++; stopRinging();clearTimeout(setupTimer);
+        generation++; stopRinging();clearTimeout(setupTimer);clearTimeout(routeTimer);
         if(pc){pc.onconnectionstatechange=null;pc.onicecandidate=null;pc.close();pc=null;}
         if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
         el('audio').srcObject=null;negotiating=false;ownsCall=false;accepting=false;
-        appliedCandidates.clear();signalQueue=Promise.resolve();
+        appliedCandidates.clear();pendingCandidates.length=0;sendingRoutes=false;connectingAt=0;
         el('accept').hidden=el('mute').hidden=el('play').hidden=true;
         el('mute').textContent='Mute';
     }
@@ -74,42 +79,67 @@
         el('accept').hidden=!(row.incoming&&row.state==='ringing')||accepting;
         if(row.state==='ringing'){
             if(!accepting)el('status').textContent=row.incoming?'Incoming audio call':'Waiting for the owner to accept…';
-            if(row.incoming)ring();
+            if(row.incoming){ring();void configuration().catch(()=>{});}
         }else stopRinging();
         return true;
+    }
+    function connectionProgress() {
+        if(!call||call.state!=='accepted'||!ownsCall||accepting||['connected','disconnected'].includes(pc?.connectionState))return;
+        const elapsed=connectingAt?Math.floor((Date.now()-connectingAt)/1000):0;
+        el('status').textContent=(elapsed>=5?'Still connecting — keep this page open':
+            call.incoming?'Call accepted · connecting your audio…':'Owner accepted · connecting your audio…')+
+            (elapsed>=5?' · '+elapsed+'s':'');
+    }
+    function beginConnection() {
+        if(connectingAt)return;
+        connectingAt=Date.now();connectionProgress();
+        const token=generation;
+        setupTimer=setTimeout(()=>{if(token===generation&&pc?.connectionState!=='connected')stop('Audio could not connect. Please try another network.');},60000);
+    }
+    async function flushCandidates() {
+        if(sendingRoutes||!pendingCandidates.length||!ownsCall||call?.state!=='accepted')return;
+        sendingRoutes=true;const token=generation,id=call.id;
+        try{
+            while(pendingCandidates.length&&token===generation){
+                const batch=pendingCandidates.splice(0,16);
+                try{await api('/'+id,{action:'candidates',candidates:batch});}
+                catch{
+                    if(token===generation){pendingCandidates.unshift(...batch);routeTimer=setTimeout(flushCandidates,500);}
+                    break;
+                }
+            }
+        }finally{if(token===generation)sendingRoutes=false;}
+    }
+    async function preparePeer() {
+        if(pc)return pc;
+        const token=generation,config=await configuration();if(token!==generation)return null;
+        const peer=new RTCPeerConnection({iceServers:config.iceServers,iceCandidatePoolSize:1});pc=peer;
+        stream.getTracks().forEach(t=>peer.addTrack(t,stream));
+        peer.onicecandidate=event=>{
+            if(!event.candidate||token!==generation)return;
+            pendingCandidates.push(JSON.stringify(event.candidate.toJSON()));
+            clearTimeout(routeTimer);routeTimer=setTimeout(flushCandidates,40);
+        };
+        peer.ontrack=event=>{
+            if(token!==generation)return;
+            el('audio').srcObject=event.streams[0]||new MediaStream([event.track]);
+            el('audio').play().catch(()=>el('play').hidden=false);
+        };
+        peer.onconnectionstatechange=()=>{
+            if(token!==generation)return;
+            if(peer.connectionState==='connected'){clearTimeout(setupTimer);el('status').textContent='Connected · private audio';}
+            if(peer.connectionState==='disconnected')el('status').textContent='Connection interrupted. Reconnecting…';
+            if(peer.connectionState==='failed')stop('Could not connect. Try another network or send a message.');
+        };
+        return peer;
     }
     async function negotiate(row) {
         if(negotiating||!stream||!ownsCall||row.state!=='accepted')return;
         negotiating=true;const token=generation;
         try{
-            if(!pc){
-                const config=await api('/config');if(token!==generation)return;
-                const peer=new RTCPeerConnection({iceServers:config.iceServers});pc=peer;
-                stream.getTracks().forEach(t=>peer.addTrack(t,stream));
-                peer.onicecandidate=event=>{
-                    if(!event.candidate)return;
-                    const candidate=JSON.stringify(event.candidate.toJSON());
-                    signalQueue=signalQueue.then(async()=>{
-                        for(let attempt=0;attempt<3&&token===generation;attempt++){
-                            try{await api('/'+row.id,{action:'candidate',candidate});return;}catch{await new Promise(r=>setTimeout(r,500));}
-                        }
-                    });
-                };
-                peer.ontrack=event=>{
-                    if(token!==generation)return;
-                    el('audio').srcObject=event.streams[0]||new MediaStream([event.track]);
-                    el('audio').play().catch(()=>el('play').hidden=false);
-                };
-                peer.onconnectionstatechange=()=>{
-                    if(token!==generation)return;
-                    if(peer.connectionState==='connected'){clearTimeout(setupTimer);el('status').textContent='Connected · private audio';}
-                    if(peer.connectionState==='disconnected')el('status').textContent='Connection interrupted. Reconnecting…';
-                    if(peer.connectionState==='failed')stop('Could not connect. Try another network or send a message.');
-                };
-                setupTimer=setTimeout(()=>{if(token===generation&&pc?.connectionState!=='connected')stop('Audio could not connect. Please try another network.');},60000);
-                el('status').textContent='Connecting audio…';el('mute').hidden=false;
-            }
-            const peer=pc;
+            beginConnection();
+            const peer=await preparePeer();if(token!==generation||!peer)return;
+            el('mute').hidden=false;void flushCandidates();
             if(!row.incoming&&!peer.localDescription){
                 await peer.setLocalDescription(await peer.createOffer());
                 if(token===generation)await api('/'+row.id,{action:'offer',sdp:peer.localDescription.sdp});
@@ -126,12 +156,15 @@
                     await peer.addIceCandidate(entry.candidate).catch(()=>{});appliedCandidates.add(entry.id);
                 }
             }
+            void flushCandidates();
         }catch(error){if(token===generation)await stop(error.message);}
         finally{if(token===generation)negotiating=false;}
     }
     async function poll() {
         if(polling||(document.hidden&&!call))return;
         polling=true;
+        const delay=call?.state==='accepted'&&ownsCall?(pc?.connectionState==='connected'?3000:300):call?(call.incoming?1500:500):4500;
+        nextPollAt=Date.now()+delay;
         try{
             const row=(await api('/current'+(call&&ownsCall?'?active='+call.id:''))).call;
             if(!row){if(call&&!actionBusy)ended('Call ended.');return;}
@@ -150,8 +183,13 @@
         el('status').textContent='Allow microphone access to start your call…';el('end').hidden=false;el('close').hidden=true;soundReady();
         const token=generation;
         try{
-            await media();const row=await api('',{vehicle_id:Number(button.dataset.internetCall)});
-            if(token!==generation){await api('/'+row.id,{action:'end'});return;}show(row);
+            void configuration().catch(()=>{});
+            await media();if(token!==generation)return;
+            el('status').textContent='Starting your private audio call…';
+            const peer=await preparePeer();if(token!==generation||!peer)return;
+            await peer.setLocalDescription(await peer.createOffer());if(token!==generation)return;
+            const row=await api('',{vehicle_id:Number(button.dataset.internetCall),offer:peer.localDescription.sdp});
+            if(token!==generation){await api('/'+row.id,{action:'end'});return;}show(row);nextPollAt=0;
         }catch(error){if(token===generation)ended(error.name==='NotAllowedError'?'Microphone access is needed for audio calls.':error.message);}
         finally{actionBusy=false;button.disabled=false;}
     }));
@@ -164,7 +202,7 @@
             const row=await api('/'+id,{action:'accept'});if(token!==generation)return;
             show(row);el('status').textContent='Allow microphone access to join the call…';
             await media();if(token!==generation)return;
-            accepting=false;void negotiate(call);void poll();
+            accepting=false;nextPollAt=0;void negotiate(call);void poll();
         }catch(error){if(token===generation)await stop(error.name==='NotAllowedError'?'Microphone access is needed to join the call.':error.message);}
         finally{actionBusy=false;accepting=false;el('accept').disabled=false;}
     });
@@ -177,5 +215,5 @@
         if(row)fetch('/api/calls/'+row.id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'end'}),keepalive:true}).catch(()=>{});
     });
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
-    let idle=0;setInterval(()=>{if(call||++idle>=3){idle=0;poll();}},1500);poll();
+    setInterval(()=>{connectionProgress();if(Date.now()>=nextPollAt)void poll();},250);poll();
 })();
