@@ -18,7 +18,7 @@ from ..account_security import allow_attempt, check_form, public_base_url, token
 from ..alert_tracking import alert_status, record_activity
 from ..email_service import send_account_link_email
 from .account import page as protected_page
-from ..models import VehicleVerification, VehicleReviewDecision, VehicleParkingStatus, InternetCall
+from ..models import VehicleVerification, VehicleReviewDecision, VehicleParkingStatus, InternetCall, InternetCallCandidate
 from .parking import parking_state
 from ..vehicle_verification import required_proofs
 
@@ -567,6 +567,7 @@ def delete_vehicle(
         )
 
     v_num = vehicle.vehicle_number
+    db.query(InternetCallCandidate).filter(InternetCallCandidate.call_id.in_(db.query(InternetCall.id).filter_by(vehicle_id=vehicle.id))).delete(synchronize_session=False)
     db.query(InternetCall).filter_by(vehicle_id=vehicle.id).delete()
     db.query(VehicleReviewDecision).filter_by(vehicle_id=vehicle.id).delete()
     db.delete(vehicle)

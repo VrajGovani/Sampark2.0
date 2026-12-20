@@ -1,10 +1,11 @@
 import unittest
+import json
 from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 import test_account as fixtures
 from app.main import app
 from app.auth import create_session_token
-from app.models import InternetCall, User, Vehicle
+from app.models import InternetCall, InternetCallCandidate, User, Vehicle
 
 class InternetCallTests(unittest.TestCase):
     def setUp(self):
@@ -77,3 +78,16 @@ class InternetCallTests(unittest.TestCase):
         with self.case.sessions() as db:self.assertEqual(db.get(InternetCall,call).owner_seen,old)
         self.owner.get('/api/calls/current',params={'active':call})
         with self.case.sessions() as db:self.assertGreater(db.get(InternetCall,call).owner_seen,old)
+
+    def test_trickle_routes_are_private_and_removed_on_end(self):
+        call=self.start();path='/api/calls/'+call
+        candidate=json.dumps({'candidate':'candidate:1 1 UDP 1 192.0.2.1 1234 typ host','sdpMid':'0','sdpMLineIndex':0})
+        self.assertEqual(self.caller.post(path,json={'action':'candidate','candidate':candidate}).status_code,409)
+        self.owner.post(path,json={'action':'accept'})
+        self.assertEqual(self.caller.post(path,json={'action':'candidate','candidate':candidate}).status_code,200)
+        received=self.owner.get('/api/calls/current',params={'active':call}).json()['call']['candidates']
+        self.assertEqual(received[0]['candidate']['sdpMid'],'0')
+        self.assertEqual(self.caller.get('/api/calls/current').json()['call']['candidates'],[])
+        self.assertEqual(self.owner.post(path,json={'action':'candidate','candidate':'[]'}).status_code,400)
+        self.caller.post(path,json={'action':'end'})
+        with self.case.sessions() as db:self.assertEqual(db.query(InternetCallCandidate).count(),0)

@@ -1,5 +1,6 @@
 import os
 import uuid
+import json
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..account_security import allow_attempt
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import InternetCall, User, Vehicle
+from ..models import InternetCall, InternetCallCandidate, User, Vehicle
 
 router = APIRouter(prefix='/api/calls')
 ACTIVE = ('ringing', 'accepted')
@@ -26,30 +27,33 @@ def identity(request, db, mutation=False):
     return user
 
 
-def finish(row, state='ended'):
+def finish(row, db, state='ended'):
     row.state, row.offer, row.answer = state, None, None
+    db.query(InternetCallCandidate).filter_by(call_id=row.id).delete()
 
 
 def expire(db, participants):
     now = datetime.utcnow()
     db.query(InternetCall).filter(InternetCall.expires_at < now - timedelta(days=1)).delete()
+    db.query(InternetCallCandidate).filter(~InternetCallCandidate.call_id.in_(db.query(InternetCall.id))).delete(synchronize_session=False)
     for row in db.query(InternetCall).filter(InternetCall.state.in_(ACTIVE), or_(InternetCall.caller_id.in_(participants), InternetCall.owner_id.in_(participants))):
         if (row.expires_at <= now or (row.state == 'accepted' and
-                min(row.caller_seen, row.owner_seen) < now - timedelta(seconds=40))):
-            finish(row)
+                min(row.caller_seen, row.owner_seen) < now - timedelta(seconds=90))):
+            finish(row, db)
     db.flush()
 
 
 def data(row, user, db):
     vehicle = db.get(Vehicle, row.vehicle_id)
     if row.state in ACTIVE and (not vehicle or not vehicle.is_active):
-        finish(row)
+        finish(row, db)
     peer = db.get(User, row.owner_id if user.id == row.caller_id else row.caller_id)
     return {'id': row.id, 'state': row.state, 'incoming': user.id == row.owner_id,
             'peer': peer.name if peer else 'Connectra user',
             'vehicle': vehicle.vehicle_number if vehicle else '',
             'offer': row.offer if user.id == row.owner_id and row.state == 'accepted' else None,
-            'answer': row.answer if user.id == row.caller_id and row.state == 'accepted' else None}
+            'answer': row.answer if user.id == row.caller_id and row.state == 'accepted' else None,
+            'candidates': [{'id':c.id,'candidate':json.loads(c.payload)} for c in db.query(InternetCallCandidate).filter(InternetCallCandidate.call_id==row.id,InternetCallCandidate.sender_id!=user.id).order_by(InternetCallCandidate.id)] if row.state == 'accepted' else []}
 
 
 def reply(payload):
@@ -63,6 +67,7 @@ class Start(BaseModel):
 class Action(BaseModel):
     action: str = Field(max_length=16)
     sdp: str = Field(default='', max_length=60000)
+    candidate: str = Field(default='', max_length=4096)
 
 
 @router.get('/config')
@@ -117,21 +122,35 @@ def action(call_id: str, payload: Action, request: Request, db: Session = Depend
         raise HTTPException(404, 'Call unavailable.')
     now = datetime.utcnow()
     if row.expires_at <= now:
-        finish(row); db.commit()
+        finish(row, db); db.commit()
         raise HTTPException(409, 'This call has expired.')
     vehicle = db.get(Vehicle, row.vehicle_id)
     if not vehicle or not vehicle.is_active:
-        finish(row); db.commit()
+        finish(row, db); db.commit()
         raise HTTPException(409, 'Vehicle is no longer available.')
-    if payload.action == 'end': finish(row)
-    elif payload.action == 'decline' and user.id == row.owner_id and row.state == 'ringing': finish(row, 'declined')
+    if payload.action == 'end': finish(row, db)
+    elif payload.action == 'decline' and user.id == row.owner_id and row.state == 'ringing': finish(row, db, 'declined')
     elif payload.action == 'accept' and user.id == row.owner_id and row.state == 'ringing':
         row.state = 'accepted'; row.expires_at = now + timedelta(minutes=20)
         row.owner_seen = row.caller_seen = now
+    elif payload.action == 'candidate' and row.state == 'accepted':
+        try:
+            candidate = json.loads(payload.candidate)
+            if not isinstance(candidate, dict) or not isinstance(candidate.get('candidate'), str) or not candidate['candidate'].startswith('candidate:'):
+                raise ValueError()
+            if set(candidate) - {'candidate','sdpMid','sdpMLineIndex','usernameFragment'}: raise ValueError()
+        except (ValueError, TypeError):
+            raise HTTPException(400, 'Invalid call network route.') from None
+        if db.query(InternetCallCandidate).filter_by(call_id=row.id,sender_id=user.id).count() >= 128:
+            raise HTTPException(429, 'Call route limit reached.')
+        db.add(InternetCallCandidate(call_id=row.id,sender_id=user.id,payload=json.dumps(candidate)))
     elif payload.action in ('offer','answer') and row.state == 'accepted' and payload.sdp.startswith('v=0') and 'm=audio ' in payload.sdp and 'm=video ' not in payload.sdp:
         if payload.action == 'offer' and user.id == row.caller_id and row.offer is None: row.offer = payload.sdp
         elif payload.action == 'answer' and user.id == row.owner_id and row.offer and row.answer is None: row.answer = payload.sdp
         else: raise HTTPException(409, 'Call negotiation is no longer available.')
     else: raise HTTPException(409, 'This call action is not available.')
+    if row.state == 'accepted':
+        if user.id == row.caller_id: row.caller_seen = now
+        else: row.owner_seen = now
     db.commit()
     return reply(data(row, user, db))

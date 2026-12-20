@@ -116,6 +116,14 @@ class InternetCall(Base):
     owner_seen = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+class InternetCallCandidate(Base):
+    __tablename__ = "internet_call_candidates"
+    id = Column(Integer, primary_key=True)
+    call_id = Column(String(32), ForeignKey("internet_calls.id", ondelete="CASCADE"), nullable=False, index=True)
+    sender_id = Column(Integer, nullable=False)
+    payload = Column(Text, nullable=False)
+
+
 class VehicleVerification(Base):
     __tablename__ = "vehicle_verifications"
     vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), primary_key=True)

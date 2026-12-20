@@ -24,7 +24,7 @@ from ..models import (
 from ..sms import clean_phone_for_sms
 from ..alert_tracking import alert_status
 from ..models import VehicleParkingStatus
-from ..models import InternetCall
+from ..models import InternetCall, InternetCallCandidate
 from .parking import parking_state
 from ..templates_engine import templates
 
@@ -361,6 +361,8 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
         return settings_page(request, user, error="Enter your current password and type DELETE to confirm account deletion.", status_code=400)
     # Explicit ordering also works with PostgreSQL's enforced foreign keys.
     owned_ids = [v.id for v in db.query(Vehicle).filter(Vehicle.user_id == user.id)]
+    call_ids = db.query(InternetCall.id).filter(or_(InternetCall.caller_id == user.id, InternetCall.owner_id == user.id, InternetCall.vehicle_id.in_(owned_ids)))
+    db.query(InternetCallCandidate).filter(InternetCallCandidate.call_id.in_(call_ids)).delete(synchronize_session=False)
     db.query(InternetCall).filter(or_(InternetCall.caller_id == user.id, InternetCall.owner_id == user.id, InternetCall.vehicle_id.in_(owned_ids))).delete(synchronize_session=False)
     thread_ids = [c.id for c in db.query(VehicleChat).filter(or_(VehicleChat.visitor_id == user.id, VehicleChat.vehicle_id.in_(owned_ids))) ]
     db.query(UnreadChat).filter(or_(UnreadChat.chat_id.in_(thread_ids), UnreadChat.recipient_id == user.id)).delete(synchronize_session=False)
