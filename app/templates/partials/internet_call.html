@@ -1,0 +1,15 @@
+<aside id="internet-call-panel" class="internet-call-panel" hidden aria-label="Private audio call">
+    <p class="internet-call-heading">Connectra audio call</p>
+    <p id="internet-call-peer"></p>
+    <p id="internet-call-status" role="status" aria-live="polite"></p>
+    <div class="internet-call-actions">
+        <button type="button" id="internet-call-accept" hidden>Accept</button>
+        <button type="button" id="internet-call-mute" hidden>Mute</button>
+        <button type="button" id="internet-call-play" hidden>Play audio</button>
+        <button type="button" id="internet-call-end">End call</button>
+        <button type="button" id="internet-call-close" hidden>Close</button>
+    </div>
+    <p class="internet-call-note">Phone numbers stay hidden. Keep this page open during the call.</p>
+    <audio id="internet-call-audio" autoplay playsinline></audio>
+</aside>
+<script defer src="/static/js/internet-call.js?v=1"></script>

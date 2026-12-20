@@ -21,6 +21,7 @@ from ..sms import send_vehicle_alert_whatsapp
 from ..account_security import public_base_url, form_token, check_form, token_digest, allow_attempt
 from ..push_service import queue_notification
 from ..alert_tracking import alert_status
+from .parking import parking_state
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -147,6 +148,7 @@ def home_search(
                 "searched": not invalid_plate,
                 "vehicle": vehicle,
                 "masked_phone": masked_phone,
+                "parking_status": parking_state(vehicle),
                 "error": PLATE_HELP if invalid_plate else error,
                 "success": success
             }
@@ -209,6 +211,7 @@ def api_search(
         "found": True,
         "vehicle_number": vehicle.vehicle_number,
         "masked_phone": mask_phone_number(vehicle.contact_phone),
+        "parking_status": parking_state(vehicle),
         "notes": vehicle.notes
     }
 

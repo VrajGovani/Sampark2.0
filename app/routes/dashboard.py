@@ -18,7 +18,8 @@ from ..account_security import allow_attempt, check_form, public_base_url, token
 from ..alert_tracking import alert_status, record_activity
 from ..email_service import send_account_link_email
 from .account import page as protected_page
-from ..models import VehicleVerification, VehicleReviewDecision
+from ..models import VehicleVerification, VehicleReviewDecision, VehicleParkingStatus, InternetCall
+from .parking import parking_state
 from ..vehicle_verification import required_proofs
 
 router = APIRouter()
@@ -73,6 +74,7 @@ def dashboard_view(
 
     return protected_page(request, "dashboard.html", current_user, **{
             "vehicles": vehicles,
+            "parking_states": {v.id: parking_state(v) for v in vehicles},
             "recent_alerts": recent_alerts,
             "active_alerts": active_alerts,
             "photo_alert_ids": {row.alert_id for row in db.query(AlertPhoto.alert_id).filter(AlertPhoto.alert_id.in_([a.id for a in active_alerts]))},
@@ -522,7 +524,7 @@ def toggle_vehicle_status(
     vehicle = db.query(Vehicle).filter(
         Vehicle.id == vehicle_id,
         Vehicle.user_id == current_user.id
-    ).first()
+    ).with_for_update(of=Vehicle).first()
 
     if not vehicle:
         return responses.RedirectResponse(
@@ -533,6 +535,8 @@ def toggle_vehicle_status(
     if vehicle.verification and vehicle.verification.status != "approved":
         return responses.RedirectResponse("/dashboard?error=Vehicle+verification+is+required+first.", status_code=303)
     vehicle.is_active = not vehicle.is_active
+    if not vehicle.is_active:
+        db.query(VehicleParkingStatus).filter_by(vehicle_id=vehicle.id).delete()
     db.commit()
 
     message = (f"{vehicle.vehicle_number} is visible. People can find it and contact you again."
@@ -563,6 +567,7 @@ def delete_vehicle(
         )
 
     v_num = vehicle.vehicle_number
+    db.query(InternetCall).filter_by(vehicle_id=vehicle.id).delete()
     db.query(VehicleReviewDecision).filter_by(vehicle_id=vehicle.id).delete()
     db.delete(vehicle)
     db.commit()

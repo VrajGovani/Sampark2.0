@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "partials/parking_status.html" import parking_status %}
 {% from "partials/vehicle_proof_fields.html" import proof_fields %}
 
 {% block title %}My vehicles - Connectra{% endblock %}
@@ -274,6 +275,26 @@
                         <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">Your vehicle will be searchable after approval. <a class="font-bold underline" href="/vehicle-verification/{{ v.id }}/document/rc" target="_blank" rel="noopener">View submitted RC</a></div>
                         {% else %}
                         {% if v.verification %}<p class="rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">Vehicle verification approved</p>{% endif %}
+                        <section class="parking-controls" id="vehicle-{{ v.id }}" aria-label="Parking return estimate for {{ v.vehicle_number }}">
+                            <h3>I’ll be back in…</h3>
+                            <p class="parking-return-note">Set a short return estimate for people who search or scan your vehicle.</p>
+                            {{ parking_status(v.vehicle_number, parking_states[v.id]) }}
+                            <form method="post" action="/dashboard/vehicle/{{ v.id }}/parking-status" class="parking-return-buttons">
+                                <input type="hidden" name="csrf" value="{{ csrf }}">
+                                {% for minutes in [5, 10, 15] %}<button type="submit" name="minutes" value="{{ minutes }}" {% if not v.is_active %}disabled{% endif %}>{{ minutes }} min</button>{% endfor %}
+                                <button type="button" data-parking-custom-toggle aria-expanded="false" aria-controls="parking-custom-{{ v.id }}" {% if not v.is_active %}disabled{% endif %}>Custom time</button>
+                                <button type="submit" name="minutes" value="0">Clear status</button>
+                            </form>
+                            <form id="parking-custom-{{ v.id }}" method="post" action="/dashboard/vehicle/{{ v.id }}/parking-status" class="parking-custom-time" hidden>
+                                <input type="hidden" name="csrf" value="{{ csrf }}">
+                                <label for="parking-minutes-{{ v.id }}">Custom time in minutes</label>
+                                <div class="parking-custom-row">
+                                    <input id="parking-minutes-{{ v.id }}" name="minutes" type="number" inputmode="numeric" min="1" max="1500" step="1" required placeholder="e.g. 25" {% if not v.is_active %}disabled{% endif %}>
+                                    <button type="submit" {% if not v.is_active %}disabled{% endif %}>Set time</button>
+                                </div>
+                            </form>
+                            {% if not v.is_active %}<p class="parking-return-note">Make your vehicle visible to set a return estimate.</p>{% endif %}
+                        </section>
                         <div class="flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-4 sm:flex-row sm:items-center sm:justify-between">
                             <div><h3 class="font-bold text-indigo-950">Parking sticker</h3><p class="mt-0.5 text-sm text-slate-600">Let people alert you by scanning the QR code.</p></div>
                             <a href="/sticker/{{ v.vehicle_number }}" class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700">

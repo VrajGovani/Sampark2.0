@@ -91,6 +91,29 @@ class Vehicle(Base):
     chats = relationship("VehicleChat", back_populates="vehicle", cascade="all, delete-orphan")
     shares = relationship("VehicleShare", back_populates="vehicle", cascade="all, delete-orphan")
     email_invites = relationship("VehicleEmailInvite", back_populates="vehicle", cascade="all, delete-orphan")
+    parking_status = relationship("VehicleParkingStatus", uselist=False, back_populates="vehicle", cascade="all, delete-orphan", lazy="joined")
+
+
+class VehicleParkingStatus(Base):
+    __tablename__ = "vehicle_parking_status"
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), primary_key=True)
+    expires_at = Column(DateTime, nullable=False)
+    vehicle = relationship("Vehicle", back_populates="parking_status")
+
+
+class InternetCall(Base):
+    __tablename__ = "internet_calls"
+    id = Column(String(32), primary_key=True)
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False)
+    caller_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    state = Column(String(16), nullable=False, default="ringing")
+    offer = Column(Text)
+    answer = Column(Text)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    caller_seen = Column(DateTime, nullable=False, default=datetime.utcnow)
+    owner_seen = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class VehicleVerification(Base):

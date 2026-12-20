@@ -13,6 +13,7 @@
     <script defer src="/static/js/lucide-0.468.0.min.js"></script>
     <script defer src="/static/js/form-validation.js"></script>
     <script defer src="/static/js/alert-tracking.js?v=1"></script>
+    <script defer src="/static/js/parking-status.js?v=3"></script>
     <style>
         :root {
             --app-focus: #4f46e5;
@@ -70,7 +71,7 @@
         }
     </style>
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="/static/css/theme.css?v=alert-tracking-1">
+    <link rel="stylesheet" href="/static/css/theme.css?v=internet-call-1">
 </head>
 <body class="app-shell {{ 'home-view' if request.url.path in ['/', '/search'] and not request.query_params.get('q') else '' }} text-slate-800 min-h-screen flex flex-col font-sans antialiased">
     {% set path = request.url.path %}
@@ -538,6 +539,7 @@
     {% endif %}
 
     {% include "partials/email_loading.html" %}
+    {% if current_user %}{% include "partials/internet_call.html" %}{% endif %}
     {% include "partials/pwa.html" ignore missing %}
     <script>
         document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());

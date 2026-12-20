@@ -23,6 +23,9 @@ from ..models import (
 )
 from ..sms import clean_phone_for_sms
 from ..alert_tracking import alert_status
+from ..models import VehicleParkingStatus
+from ..models import InternetCall
+from .parking import parking_state
 from ..templates_engine import templates
 
 router = APIRouter()
@@ -339,7 +342,7 @@ def export_account(request: Request, current_password: str = Form("", max_length
     data = {
         "exported_at": datetime.utcnow().isoformat() + "Z",
         "profile": serialize(user, ["id", "name", "phone", "email", "created_at"]),
-        "vehicles": [serialize(v, ["id", "vehicle_number", "contact_phone", "notes", "is_active", "created_at"]) for v in vehicles],
+        "vehicles": [{**serialize(v, ["id", "vehicle_number", "contact_phone", "notes", "is_active", "created_at"]), "parking_status": parking_state(v)} for v in vehicles],
         "messages": [serialize(m, ["id", "chat_id", "sender_id", "body", "created_at"]) for m in db.query(ChatMessage).filter(ChatMessage.chat_id.in_(thread_ids)).order_by(ChatMessage.id)],
         "alerts_sent": [{**serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]), "timeline": alert_status(a)["timeline"]} for a in db.query(VehicleAlert).filter(VehicleAlert.sender_id == user.id)],
         "alerts_received": [{**serialize(a, ["id", "vehicle_id", "reason", "message", "sender_phone", "owner_response", "is_resolved", "created_at"]), "timeline": alert_status(a)["timeline"]} for a in db.query(VehicleAlert).filter(VehicleAlert.vehicle_id.in_([v.id for v in vehicles]))],
@@ -358,6 +361,7 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
         return settings_page(request, user, error="Enter your current password and type DELETE to confirm account deletion.", status_code=400)
     # Explicit ordering also works with PostgreSQL's enforced foreign keys.
     owned_ids = [v.id for v in db.query(Vehicle).filter(Vehicle.user_id == user.id)]
+    db.query(InternetCall).filter(or_(InternetCall.caller_id == user.id, InternetCall.owner_id == user.id, InternetCall.vehicle_id.in_(owned_ids))).delete(synchronize_session=False)
     thread_ids = [c.id for c in db.query(VehicleChat).filter(or_(VehicleChat.visitor_id == user.id, VehicleChat.vehicle_id.in_(owned_ids))) ]
     db.query(UnreadChat).filter(or_(UnreadChat.chat_id.in_(thread_ids), UnreadChat.recipient_id == user.id)).delete(synchronize_session=False)
     db.query(ChatMessage).filter(or_(ChatMessage.chat_id.in_(thread_ids), ChatMessage.sender_id == user.id)).delete(synchronize_session=False)
@@ -381,6 +385,7 @@ def delete_account(request: Request, current_password: str = Form(..., max_lengt
     db.query(VehicleEmailInvite).filter(VehicleEmailInvite.vehicle_id.in_(owned_ids)).delete(synchronize_session=False)
     db.query(VehicleReviewDecision).filter(VehicleReviewDecision.vehicle_id.in_(owned_ids)).delete(synchronize_session=False)
     db.query(VehicleVerification).filter(VehicleVerification.vehicle_id.in_(owned_ids)).delete(synchronize_session=False)
+    db.query(VehicleParkingStatus).filter(VehicleParkingStatus.vehicle_id.in_(owned_ids)).delete(synchronize_session=False)
     db.query(Vehicle).filter(Vehicle.id.in_(owned_ids)).delete(synchronize_session=False)
     db.query(User).filter(User.id == user.id).delete(synchronize_session=False)
     db.commit()

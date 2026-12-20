@@ -1,0 +1,10 @@
+{% macro parking_status(plate, state, public=false) %}
+<div class="parking-return" data-parking-plate="{{ plate }}" data-parking-public="{{ 'true' if public else 'false' }}" data-parking-expires="{{ state.expires_at or '' }}" data-parking-now="{{ state.server_now }}" {% if public and not state.active %}hidden{% endif %}>
+    <div data-parking-active {% if not state.active %}hidden{% endif %}>
+        <p class="parking-return-title">{{ 'Owner expects to return in' if public else 'Your return countdown' }} <strong data-parking-countdown>Back soon</strong></p>
+        <p class="parking-return-note">Estimated return: <time data-parking-time datetime="{{ state.expires_at or '' }}">{{ (state.expires_at[:16] | replace('T', ' ')) ~ ' UTC' if state.expires_at else '' }}</time></p>
+        {% if public %}<p class="parking-return-note">You can still send an alert if you need the vehicle moved.</p>{% endif %}
+    </div>
+    {% if not public %}<p data-parking-inactive {% if state.active %}hidden{% endif %} class="parking-return-note">No return estimate is active.</p>{% endif %}
+</div>
+{% endmacro %}

@@ -122,6 +122,18 @@ Select **Scan number plate** on search to take a photo on a supported mobile dev
 
 After deployment, verify `/health`, sign-in, registration, recovery, and owner email. If Brevo restricts API access by IP, configure it for the deployment's outgoing network.
 
+### Private internet audio calls
+
+Signed-in visitors can request an audio call from a vehicle search result or its conversation. The owner receives an in-app request and chooses Accept or Decline. Microphone access is requested only on Request/Accept; phone numbers are not sent through the signaling API. Both parties must keep Connectra open. Mute and End call are available during a call. Navigating away ends that browser's call. Incoming requests expire after 45 seconds, active calls are limited to 20 minutes, and disconnected peers time out. Audio is transported by WebRTC, not recorded or stored by Connectra. Temporary session descriptions are cleared when a call ends and expired rows are pruned.
+
+Vercel instances share signaling through the new `internet_calls` database table, created at startup. HTTPS is required outside localhost. A public STUN server is provided for initial testing; configure `TURN_URLS` (comma-separated `turn:`/`turns:` URLs), `TURN_USERNAME`, and `TURN_CREDENTIAL` from a TURN provider or coturn deployment for reliable connections across networks. These credentials are delivered to signed-in browser clients for relay access; use restricted provider credentials and rotate them according to your provider's guidance. This feature does not use Twilio telephone calling or Brevo email. In-app requests are not background phone calls or emergency calling.
+
+### Parking return estimate
+
+In My vehicles, choose **5 min**, **10 min**, or **15 min** under **I’ll be back in…**, or select **Custom time** to enter a whole number from **1 to 1,500 minutes** and select **Set time**. The estimate appears on public search and QR lookup results with a live countdown. Setting another duration replaces the current countdown; owners can clear it early. Expired estimates are ignored by the server and removed by the browser countdown; no scheduled job or extra email is needed. Open pages check for changed estimates every 30 seconds while visible. Alerts and chat remain available. Hiding a vehicle clears its estimate.
+
+Only an approved, visible vehicle's owner can start an estimate. The `vehicle_parking_status` table is created at startup without altering existing vehicle columns. Local device clock settings do not determine the countdown: the browser uses the server's remaining duration. Run `node tests/parking_status.test.cjs` for timer checks.
+
 ### Alert progress
 
 My Alerts, guest tracking links, and the search result track **Sent → Seen → Responded → Resolved**, with recorded times displayed in the viewer's local time zone. "Seen" means the vehicle owner or an accepted shared member viewed the alert details in a visible Connectra page or foreground alert popup. Background polling, email delivery, the sender viewing their own alert, and hidden browser tabs do not create seen receipts. Replying or resolving also records that the recipient saw the alert. Resolving without a reply leaves the response step marked "No reply sent."

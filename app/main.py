@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 import html
 
-from .routes import search, auth, chat, dashboard, account, pwa, verification
+from .routes import search, auth, chat, dashboard, account, pwa, verification, parking, calls
 from .database import initialize_database, get_db
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -71,6 +71,8 @@ app.include_router(chat.router)
 app.include_router(account.router)
 app.include_router(pwa.router)
 app.include_router(verification.router)
+app.include_router(parking.router)
+app.include_router(calls.router)
 app.mount('/static', StaticFiles(directory=Path(__file__).resolve().parent / 'static'), name='static')
 
 if __name__ == "__main__":

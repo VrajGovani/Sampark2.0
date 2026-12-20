@@ -18,6 +18,9 @@
                 <p class="mt-1 text-sm text-slate-500">Conversation about <span class="font-mono font-semibold">{{ vehicle.vehicle_number }}</span></p>
             </div>
         </header>
+        {% if current_user.id != vehicle.user_id and vehicle.is_active %}
+        <div class="p-4"><button type="button" class="internet-call-start" data-internet-call="{{ vehicle.id }}">Request audio call</button><p class="internet-call-note">The owner chooses whether to accept. Your phone number stays hidden.</p></div>
+        {% endif %}
 
         <div id="chat-history" role="log" aria-label="Conversation" class="h-[48vh] min-h-56 space-y-3 overflow-y-auto bg-slate-50 p-4 sm:p-6">
             {% if older_cursor %}
